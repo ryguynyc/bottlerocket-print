@@ -4,7 +4,7 @@ import {useEffect, useState} from 'preact/hooks';
 
 // The printable sheet is drawn by a static page on GitHub Pages (source: /page in this repo).
 // Shopify's print preview can't show storefront pages (they refuse to be framed) or data: URLs.
-const USE_STOREFRONT = true;
+const USE_STOREFRONT = false; // store pages refuse to load in the print preview (tested Dec 7)
 const PAGE_URL = 'https://ryguynyc.github.io/bottlerocket-print/labels.html';
 
 export default async () => {

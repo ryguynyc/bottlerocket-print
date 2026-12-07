@@ -61,7 +61,7 @@ function Extension() {
         {state.error && <s-banner tone="critical" heading="Couldn't load the products">{state.error}</s-banner>}
         {!state.loading && !state.error && (
           <s-text>
-            {labelCount} label{labelCount === 1 ? '' : 's'} · {Math.ceil(labelCount / 16)} letter page{Math.ceil(labelCount / 16) === 1 ? '' : 's'} · 3" × ¾"
+            {labelCount} label{labelCount === 1 ? '' : 's'} · {Math.ceil(labelCount / 16)} letter page{Math.ceil(labelCount / 16) === 1 ? '' : 's'} · 3" × 13/16"
           </s-text>
         )}
         {tooBig && <s-banner tone="warning" heading="Too many labels for one print">Select fewer products or lower the labels per product (about 200 labels at a time).</s-banner>}

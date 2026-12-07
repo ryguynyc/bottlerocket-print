@@ -1,0 +1,9 @@
+{
+  "name": "bottlerocket-print",
+  "private": true,
+  "version": "1.0.0",
+  "license": "UNLICENSED",
+  "workspaces": ["extensions/*"],
+  "scripts": { "deploy": "shopify app deploy --allow-updates" },
+  "devDependencies": { "@shopify/cli": "^5.2.1" }
+}

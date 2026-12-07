@@ -1,0 +1,18 @@
+# Bottlerocket Print: extension-only app. Adds "Shelf labels" to the Print menu
+# when products are selected in the Shopify admin Products list. No server.
+client_id = "880568b87da2bef745603ad19896d3ad"
+name = "Bottlerocket Print"
+application_url = "https://shopify.dev/apps/default-app-home"
+embedded = true
+
+[build]
+include_config_on_deploy = true
+
+[webhooks]
+api_version = "2026-07"
+
+[access_scopes]
+scopes = "read_products"
+
+[auth]
+redirect_urls = [ "https://shopify.dev/apps/default-app-home/api/auth" ]

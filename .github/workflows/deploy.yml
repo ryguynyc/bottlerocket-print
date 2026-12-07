@@ -1,0 +1,23 @@
+name: Deploy Bottlerocket Print
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check token
+        env:
+          T: ${{ secrets.SHOPIFY_SERVICE_ACCOUNT_TOKEN }}
+        run: |
+          if [ -z "$T" ]; then echo "::error::Add the repo secret SHOPIFY_SERVICE_ACCOUNT_TOKEN (Settings > Secrets and variables > Actions), then click Run workflow."; exit 1; fi
+      - run: npm ci
+      - name: Deploy
+        env:
+          SHOPIFY_SERVICE_ACCOUNT_TOKEN: ${{ secrets.SHOPIFY_SERVICE_ACCOUNT_TOKEN }}
+        run: npx shopify app deploy --allow-updates

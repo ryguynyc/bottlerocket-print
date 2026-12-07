@@ -80,6 +80,10 @@ function Extension() {
       : PAGE_URL + '#' + b64url(JSON.stringify(payload));
   }
   const pages = Math.ceil(labelCount / 16);
+  // Shopify-only route: the store's own label page, opened in a new tab with these products selected.
+  const storeLink = state.base
+    ? String(state.base).replace(/\/+$/, '') + '/collections/all?view=labels&ids=' + ids.map((g) => String(g).split('/').pop()).join(',')
+    : null;
 
   return (
     <s-admin-print-action src={src}>
@@ -90,6 +94,9 @@ function Extension() {
           <s-text>
             {labelCount} label{labelCount === 1 ? '' : 's'} · {pages} letter page{pages === 1 ? '' : 's'} · 3" × 13/16"
           </s-text>
+        )}
+        {storeLink && (
+          <s-button variant="primary" href={storeLink} target="_blank">Open label page in a new tab</s-button>
         )}
         <s-number-field
           label="Labels per product"

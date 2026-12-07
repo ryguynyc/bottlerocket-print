@@ -3,7 +3,14 @@
   "private": true,
   "version": "1.0.0",
   "license": "UNLICENSED",
-  "workspaces": ["extensions/*"],
-  "scripts": { "deploy": "shopify app deploy --allow-updates" },
-  "devDependencies": { "@shopify/cli": "^5.2.1" }
+  "workspaces": [
+    "extensions/*"
+  ],
+  "scripts": {
+    "deploy": "shopify app deploy --allow-updates",
+    "build:page": "node page/build.mjs"
+  },
+  "devDependencies": {
+    "@shopify/cli": "^5.2.1"
+  }
 }

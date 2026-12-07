@@ -90,25 +90,12 @@ function labelHTML(it, base, date, showOut) {
 
 // items: [{h,v,t,c,g,k,p,s}] one per label (repeat for copies). base: storefront URL, no trailing slash.
 export function buildLabelsHTML(items, base, opts = {}) {
-  const d = opts.date || new Date();
-  const date = `${d.getMonth() + 1}/${d.getDate()}/${d.getFullYear()}`;
+  const d = new Date();
+  const date = opts.date || `${d.getMonth() + 1}/${d.getDate()}/${d.getFullYear()}`;
   const showOut = opts.showOut !== false;
   let sheets = '';
   for (let p = 0; p < items.length; p += 16) {
     sheets += '<div class="sheet">' + items.slice(p, p + 16).map((it) => labelHTML(it, base, date, showOut)).join('') + '</div>';
   }
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Shelf labels</title><style>${CSS}</style></head><body>${sheets}</body></html>`;
-}
-
-// Flattens Admin API product nodes into one label item per variant.
-export function itemsFromProducts(nodes) {
-  const out = [];
-  for (const pr of nodes) {
-    if (!pr) continue;
-    for (const v of pr.variants.nodes) {
-      out.push({h: pr.handle, v: pr.vendor || '', t: pr.title || '', c: pr.productType || '', g: pr.tags || [],
-        k: v.sku || '', p: v.price, s: pr.hasOnlyDefaultVariant ? '' : v.title});
-    }
-  }
-  return out.sort((a, b) => (a.v + a.t).localeCompare(b.v + b.t));
 }

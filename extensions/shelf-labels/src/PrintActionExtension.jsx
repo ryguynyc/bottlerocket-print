@@ -1,7 +1,11 @@
 import '@shopify/ui-extensions/preact';
 import {render} from 'preact';
 import {useEffect, useState} from 'preact/hooks';
-import {buildLabelsHTML, itemsFromProducts} from './labels.js';
+
+// The printable sheet is drawn by a static page on GitHub Pages (source: /page in this repo).
+// Shopify's print preview can't show storefront pages (they refuse to be framed) or data: URLs.
+const USE_STOREFRONT = true;
+const PAGE_URL = 'https://ryguynyc.github.io/bottlerocket-print/labels.html';
 
 export default async () => {
   render(<Extension />, document.body);
@@ -17,10 +21,31 @@ const QUERY = `query Labels($ids: [ID!]!) {
   }
 }`;
 
+function b64url(str) {
+  const bytes = new TextEncoder().encode(str);
+  let bin = '';
+  for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+function rows(nodes) {
+  const out = [];
+  for (const pr of nodes) {
+    if (!pr) continue;
+    // Only wine style tags matter for the color bar.
+    const tags = (pr.tags || []).filter((t) => /^(red|ros[eé]|white)$/i.test(t));
+    for (const v of pr.variants.nodes) {
+      out.push([pr.handle, pr.vendor || '', pr.title || '', pr.productType || '', tags, v.sku || '', v.price,
+        pr.hasOnlyDefaultVariant ? '' : v.title]);
+    }
+  }
+  return out.sort((a, b) => (a[1] + a[2]).localeCompare(b[1] + b[2]));
+}
+
 function Extension() {
   const {data} = shopify;
   const ids = (data.selected || []).map((s) => s.id);
-  const [state, setState] = useState({loading: true, error: null, items: [], base: ''});
+  const [state, setState] = useState({loading: true, error: null, rows: [], base: ''});
   const [copies, setCopies] = useState(1);
   const [showOut, setShowOut] = useState(true);
 
@@ -33,26 +58,28 @@ function Extension() {
         });
         const json = await res.json();
         if (json.errors) throw new Error(json.errors.map((e) => e.message).join('; '));
-        const base = String(json.data.shop.primaryDomain.url || '').replace(/\/+$/, '');
-        setState({loading: false, error: null, items: itemsFromProducts(json.data.nodes), base});
+        setState({loading: false, error: null, rows: rows(json.data.nodes), base: json.data.shop.primaryDomain.url});
       } catch (e) {
-        setState({loading: false, error: String(e.message || e), items: [], base: ''});
+        setState({loading: false, error: String(e.message || e), rows: [], base: ''});
       }
     })();
   }, []);
 
+  const n = Math.max(1, Math.min(32, Number(copies) || 1));
+  const labelCount = state.rows.length * n;
   let src = null;
-  let labelCount = 0;
-  if (!state.loading && !state.error && state.items.length) {
-    const n = Math.max(1, Math.min(32, Number(copies) || 1));
-    const list = [];
-    state.items.forEach((it) => { for (let i = 0; i < n; i++) list.push(it); });
-    labelCount = list.length;
-    src = 'data:text/html;charset=utf-8,' + encodeURIComponent(buildLabelsHTML(list, state.base, {showOut}));
-    if (src.length > 1900000) src = 'TOO_BIG';
+  if (!state.loading && !state.error && state.rows.length) {
+    const d = new Date();
+    const payload = {b: state.base, d: `${d.getMonth() + 1}/${d.getDate()}/${d.getFullYear()}`, o: showOut,
+      i: state.rows.map((r) => r.concat(n))};
+    // TEST: try the store's own label page first (Shopify-only). If the preview can't load it,
+    // switch back to PAGE_URL (GitHub Pages).
+    const numIds = ids.map((g) => String(g).split('/').pop()).join(',');
+    src = USE_STOREFRONT
+      ? String(state.base).replace(/\/+$/, '') + '/collections/all?view=labels&ids=' + numIds
+      : PAGE_URL + '#' + b64url(JSON.stringify(payload));
   }
-  const tooBig = src === 'TOO_BIG';
-  if (tooBig) src = null;
+  const pages = Math.ceil(labelCount / 16);
 
   return (
     <s-admin-print-action src={src}>
@@ -61,10 +88,9 @@ function Extension() {
         {state.error && <s-banner tone="critical" heading="Couldn't load the products">{state.error}</s-banner>}
         {!state.loading && !state.error && (
           <s-text>
-            {labelCount} label{labelCount === 1 ? '' : 's'} · {Math.ceil(labelCount / 16)} letter page{Math.ceil(labelCount / 16) === 1 ? '' : 's'} · 3" × 13/16"
+            {labelCount} label{labelCount === 1 ? '' : 's'} · {pages} letter page{pages === 1 ? '' : 's'} · 3" × 13/16"
           </s-text>
         )}
-        {tooBig && <s-banner tone="warning" heading="Too many labels for one print">Select fewer products or lower the labels per product (about 200 labels at a time).</s-banner>}
         <s-number-field
           label="Labels per product"
           value={String(copies)}

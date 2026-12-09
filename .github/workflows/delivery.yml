@@ -23,6 +23,18 @@ jobs:
         run: |
           if [ -z "$CLOUDFLARE_API_TOKEN" ]; then echo "::warning::No CLOUDFLARE_API_TOKEN secret yet, skipping deploy."; exit 0; fi
           npx --yes wrangler@4 deploy | tee deploy.log
+      - name: Smoke test the live worker
+        if: github.event_name != 'pull_request'
+        run: |
+          [ -f deploy.log ] || exit 0
+          URL=$(grep -oE 'https://[a-z0-9.-]+\.workers\.dev' deploy.log | head -1)
+          echo "::notice::Worker URL $URL"
+          post() { curl -fsS -X POST -H 'Content-Type: application/json' "$URL" -d "{\"rate\":{\"destination\":{\"country\":\"US\",\"postal_code\":\"$1\",\"address1\":\"$2\"},\"items\":[{\"quantity\":$3,\"price\":2500,\"requires_shipping\":true}]}}"; }
+          echo "::notice::22 W 72nd St, 18 items -> $(post 10023 '22 W 72nd St' 18)"
+          echo "::notice::781 5th Ave (geocoded), 18 items -> $(post 10022 '781 5th Ave' 18)"
+          echo "::notice::500 Park Ave (geocoded), 2 items -> $(post 10022 '500 Park Ave' 2)"
+          echo "::notice::5 W 19th St, 4 items -> $(post 10011 '5 W 19th St' 4)"
+          echo "::notice::Brooklyn -> $(post 11201 '10 Court St' 4)"
       - name: Register with Shopify
         if: github.ref == 'refs/heads/main'
         env:

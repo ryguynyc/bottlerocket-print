@@ -1,0 +1,58 @@
+name: Delivery rates (Cloudflare Worker)
+on:
+  push:
+    branches: [main, claude/project-thread-j07vmh]
+    paths: ["delivery/**", ".github/workflows/delivery.yml"]
+  pull_request:
+    paths: ["delivery/**"]
+  workflow_dispatch:
+jobs:
+  test-and-deploy:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: delivery } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm test
+      - name: Deploy worker
+        if: github.event_name != 'pull_request'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ]; then echo "::warning::No CLOUDFLARE_API_TOKEN secret yet, skipping deploy."; exit 0; fi
+          set -o pipefail
+          # Tolerate a pasted token with spaces, quotes or a "Bearer " prefix.
+          CLOUDFLARE_API_TOKEN=$(printf '%s' "$CLOUDFLARE_API_TOKEN" | sed -E 's/^[[:space:]"]*(Bearer[[:space:]]+)?//; s/[[:space:]"]+$//')
+          CLOUDFLARE_ACCOUNT_ID=$(printf '%s' "$CLOUDFLARE_ACCOUNT_ID" | tr -d '[:space:]"')
+          export CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID
+          echo "::notice::Token length ${#CLOUDFLARE_API_TOKEN}, account id length ${#CLOUDFLARE_ACCOUNT_ID}"
+          npx --yes wrangler@4 deploy 2>&1 | tee deploy.log
+      - name: Smoke test the live worker
+        if: github.event_name != 'pull_request'
+        run: |
+          [ -f deploy.log ] || exit 0
+          echo "::notice::Deploy output: $(tail -c 900 deploy.log | tr '\n' ' ')"
+          URL=$(grep -oE 'https://[a-z0-9.-]+\.workers\.dev' deploy.log | head -1)
+          echo "::notice::Worker URL $URL"
+          post() { curl -fsS -X POST -H 'Content-Type: application/json' "$URL" -d "{\"rate\":{\"destination\":{\"country\":\"US\",\"postal_code\":\"$1\",\"address1\":\"$2\"},\"items\":[{\"quantity\":$3,\"price\":2500,\"requires_shipping\":true}]}}"; }
+          echo "::notice::22 W 72nd St, 18 items -> $(post 10023 '22 W 72nd St' 18)"
+          echo "::notice::781 5th Ave (geocoded), 18 items -> $(post 10022 '781 5th Ave' 18)"
+          echo "::notice::500 Park Ave (geocoded), 2 items -> $(post 10022 '500 Park Ave' 2)"
+          echo "::notice::5 W 19th St, 4 items -> $(post 10011 '5 W 19th St' 4)"
+          echo "::notice::Brooklyn -> $(post 11201 '10 Court St' 4)"
+      - name: Register with Shopify
+        if: github.ref == 'refs/heads/main'
+        env:
+          SHOP: ethc-tyw77f-bp.myshopify.com
+          CLIENT_ID: 880568b87da2bef745603ad19896d3ad
+          CLIENT_SECRET: ${{ secrets.SHOPIFY_CLIENT_SECRET }}
+        run: |
+          if [ -z "$CLIENT_SECRET" ]; then echo "::warning::No SHOPIFY_CLIENT_SECRET secret yet, skipping registration."; exit 0; fi
+          export CALLBACK_URL="${{ vars.DELIVERY_CALLBACK_URL }}"
+          if [ -z "$CALLBACK_URL" ] && [ -f deploy.log ]; then CALLBACK_URL=$(grep -oE 'https://[a-z0-9.-]+\.workers\.dev' deploy.log | head -1); fi
+          if [ -z "$CALLBACK_URL" ]; then echo "::error::Could not find the worker URL."; exit 1; fi
+          echo "Callback: $CALLBACK_URL"
+          curl -fsS "$CALLBACK_URL" && echo
+          node scripts/register.mjs

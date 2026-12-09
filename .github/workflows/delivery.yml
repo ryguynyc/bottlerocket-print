@@ -22,7 +22,7 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
           if [ -z "$CLOUDFLARE_API_TOKEN" ]; then echo "::warning::No CLOUDFLARE_API_TOKEN secret yet, skipping deploy."; exit 0; fi
-          npx --yes wrangler@4 deploy | tee deploy.log
+          npx --yes wrangler@4 deploy 2>&1 | tee deploy.log
       - name: Smoke test the live worker
         if: github.event_name != 'pull_request'
         run: |

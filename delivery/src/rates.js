@@ -141,37 +141,95 @@ export function cartTotals(items) {
   return { qty, subtotal };
 }
 
-const HOURS = "Delivered Mon-Sat 1-8 PM, Sun 12-7 PM.";
+const HOURS = "Mon-Sat 1-8 PM, Sun 12-7 PM.";
 
-export function ratesFor(zone, items, cfg = CONFIG) {
+// Regular US shipping, served here so Manhattan delivery addresses see delivery only.
+// Mirrors the store's former manual rates (Dec 9 2026): Standard $8, free from $70; Express $15.
+export const SHIPPING = {
+  standardPrice: 800,
+  standardFreeFrom: 7000,
+  expressPrice: 1500,
+  standardDays: [5, 7], // business days
+  expressDays: [3, 4],
+};
+
+// Dates in New York time, formatted the way Shopify's carrier API expects.
+function nyToday(now = new Date()) {
+  const p = Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(now).map((x) => [x.type, x.value]));
+  return new Date(Date.UTC(+p.year, +p.month - 1, +p.day));
+}
+function addDays(d, n, businessOnly) {
+  const x = new Date(d);
+  let left = n;
+  while (left > 0) {
+    x.setUTCDate(x.getUTCDate() + 1);
+    const wd = x.getUTCDay();
+    if (!businessOnly || (wd !== 0 && wd !== 6)) left--;
+  }
+  return x;
+}
+const fmt = (d) => `${d.toISOString().slice(0, 10)} 12:00:00 -0500`;
+
+export function ratesFor(zone, items, cfg = CONFIG, now = new Date()) {
   const { qty, subtotal } = cartTotals(items);
   if (qty === 0) return [];
+  const today = nyToday(now);
+  // Local delivery: next day (or the day after).
+  const deliveryDates = { min_delivery_date: fmt(addDays(today, 1, false)), max_delivery_date: fmt(addDays(today, 2, false)) };
   if (zone === 1) {
     const free = subtotal >= cfg.zone1FreeFrom;
     return [{
-      service_name: free ? "Free Manhattan delivery" : "Manhattan delivery",
+      service_name: "Manhattan delivery",
       service_code: "br_delivery_below_59",
       total_price: String(free ? 0 : cfg.zone1Price),
-      description: `Free on orders of $100+. ${HOURS}`,
+      description: `Delivered by Bottlerocket ${HOURS} Free on orders of $100+.`,
       currency: "USD",
+      ...deliveryDates,
     }];
   }
   if (zone === 2) {
     const cases = Math.ceil(qty / cfg.itemsPerCase);
     return [{
-      service_name: "Manhattan delivery (59th to 125th)",
+      service_name: "Manhattan delivery (59th to 125th St)",
       service_code: "br_delivery_59_125",
       total_price: String(cases * cfg.zone2PerCase),
-      description: `$15 per case of up to 12 items (${cases} ${cases === 1 ? "case" : "cases"}). ${HOURS}`,
+      description: `Delivered by Bottlerocket ${HOURS} $15 per case of 12 (${cases} ${cases === 1 ? "case" : "cases"}).`,
       currency: "USD",
+      ...deliveryDates,
     }];
   }
-  return [];
+  return shippingRates(subtotal, today);
+}
+
+export function shippingRates(subtotal, today = nyToday()) {
+  const s = SHIPPING;
+  return [
+    {
+      service_name: "Standard",
+      service_code: "br_standard",
+      total_price: String(subtotal >= s.standardFreeFrom ? 0 : s.standardPrice),
+      description: "Free on orders of $70+.",
+      currency: "USD",
+      min_delivery_date: fmt(addDays(today, s.standardDays[0], true)),
+      max_delivery_date: fmt(addDays(today, s.standardDays[1], true)),
+    },
+    {
+      service_name: "Express",
+      service_code: "br_express",
+      total_price: String(s.expressPrice),
+      description: "",
+      currency: "USD",
+      min_delivery_date: fmt(addDays(today, s.expressDays[0], true)),
+      max_delivery_date: fmt(addDays(today, s.expressDays[1], true)),
+    },
+  ];
 }
 
 export async function handleRateRequest(body, geocode) {
   const rate = body && body.rate;
   if (!rate) return { rates: [] };
+  const country = String(rate.destination?.country || "US").toUpperCase();
+  if (country !== "US") return { rates: [] };
   const { zone } = await zoneForDestination(rate.destination, geocode);
   return { rates: ratesFor(zone, rate.items) };
 }

@@ -43,7 +43,7 @@ jobs:
           echo "::notice::5 W 19th St, 4 items -> $(post 10011 '5 W 19th St' 4)"
           echo "::notice::Brooklyn -> $(post 11201 '10 Court St' 4)"
       - name: Register with Shopify
-        if: github.ref == 'refs/heads/main'
+        if: github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'
         env:
           SHOP: ethc-tyw77f-bp.myshopify.com
           CLIENT_ID: 880568b87da2bef745603ad19896d3ad
@@ -55,4 +55,5 @@ jobs:
           if [ -z "$CALLBACK_URL" ]; then echo "::error::Could not find the worker URL."; exit 1; fi
           echo "Callback: $CALLBACK_URL"
           curl -fsS "$CALLBACK_URL" && echo
-          node scripts/register.mjs
+          set -o pipefail
+          node scripts/register.mjs 2>&1 | tee register.log || { echo "::error::Register: $(tail -c 900 register.log | tr '\n' ' ')"; exit 1; }

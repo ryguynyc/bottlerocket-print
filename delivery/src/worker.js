@@ -1,6 +1,6 @@
 // Cloudflare Worker: Shopify carrier-service callback for Bottlerocket Dry delivery.
 // Shopify POSTs { rate: { destination, items, ... } } and expects { rates: [...] }.
-import { handleRateRequest, CONFIG } from "./rates.js";
+import { handleRateRequest, shippingRates, cartTotals, CONFIG } from "./rates.js";
 
 async function geocode(text) {
   const url = `https://geosearch.planninglabs.nyc/v2/search?size=1&text=${encodeURIComponent(text)}`;
@@ -22,12 +22,13 @@ export default {
     } catch {
       return new Response("Bad JSON", { status: 400 });
     }
-    // Any unexpected error returns no delivery rate rather than breaking checkout.
-    let out = { rates: [] };
+    let out;
     try {
       out = await handleRateRequest(body, geocode);
     } catch (e) {
+      // Never leave checkout without a way to ship: fall back to regular shipping.
       console.error(e);
+      out = { rates: shippingRates(cartTotals(body?.rate?.items).subtotal) };
     }
     return Response.json(out);
   },

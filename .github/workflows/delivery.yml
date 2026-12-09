@@ -1,0 +1,38 @@
+name: Delivery rates (Cloudflare Worker)
+on:
+  push:
+    branches: [main]
+    paths: ["delivery/**", ".github/workflows/delivery.yml"]
+  pull_request:
+    paths: ["delivery/**"]
+  workflow_dispatch:
+    inputs:
+      register:
+        description: "Also register the rate service with Shopify (needs calculated rates enabled on the store)"
+        type: boolean
+        default: false
+jobs:
+  test-and-deploy:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: delivery } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm test
+      - name: Deploy worker
+        if: github.event_name != 'pull_request'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ]; then echo "::warning::No CLOUDFLARE_API_TOKEN secret yet, skipping deploy."; exit 0; fi
+          npx --yes wrangler@4 deploy | tee deploy.log
+      - name: Register with Shopify
+        if: github.event_name == 'workflow_dispatch' && inputs.register
+        env:
+          SHOP: ethc-tyw77f-bp.myshopify.com
+          CLIENT_ID: 880568b87da2bef745603ad19896d3ad
+          CLIENT_SECRET: ${{ secrets.SHOPIFY_CLIENT_SECRET }}
+          CALLBACK_URL: ${{ vars.DELIVERY_CALLBACK_URL }}
+        run: node scripts/register.mjs

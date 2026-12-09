@@ -17,9 +17,9 @@ Roosevelt Island (10044) and ZIPs above 125th get no delivery rate.
 Tests: `cd delivery && npm test`.
 
 ## Switching it on (one time)
-Needs third-party calculated rates on the store (Grow yearly billing, or ask Shopify Support to add it to monthly billing).
-1. Cloudflare (free): create an API token with "Edit Cloudflare Workers", then add repo secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`. The workflow deploys to `https://bottlerocket-delivery.<account>.workers.dev`.
-2. Add `write_shipping` to `scopes` in `shopify.app.toml`, merge, and approve the new permission in Shopify admin.
-3. Add repo secret `SHOPIFY_CLIENT_SECRET` (Dev Dashboard → Bottlerocket Print → Settings) and repo variable `DELIVERY_CALLBACK_URL` (the workers.dev URL).
-4. Actions → "Delivery rates" → Run workflow with "register" ticked.
-5. In Shopify admin, turn off the two flat local delivery zones so customers don't see both.
+Needs third-party calculated rates on the store (on since Dec 9 2026, Grow yearly billing).
+1. Cloudflare (free): sign up, open Workers & Pages once so the account gets a workers.dev subdomain, then create an API token from the "Edit Cloudflare Workers" template. Add repo secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`.
+2. The app asks for `write_shipping` (in `shopify.app.toml`); approve it in Shopify admin after the deploy.
+3. Add repo secret `SHOPIFY_CLIENT_SECRET` (Dev Dashboard, Bottlerocket Print, Settings, Client secret).
+4. Actions, "Delivery rates", Run workflow. It tests, deploys the worker, and creates or updates the "Bottlerocket Delivery" carrier service with the worker URL. Every later push to `delivery/` on main redeploys.
+5. Turn off the flat local delivery zones so customers don't see two delivery options.

@@ -6,11 +6,6 @@ on:
   pull_request:
     paths: ["delivery/**"]
   workflow_dispatch:
-    inputs:
-      register:
-        description: "Also register the rate service with Shopify (needs calculated rates enabled on the store)"
-        type: boolean
-        default: false
 jobs:
   test-and-deploy:
     runs-on: ubuntu-latest
@@ -29,10 +24,16 @@ jobs:
           if [ -z "$CLOUDFLARE_API_TOKEN" ]; then echo "::warning::No CLOUDFLARE_API_TOKEN secret yet, skipping deploy."; exit 0; fi
           npx --yes wrangler@4 deploy | tee deploy.log
       - name: Register with Shopify
-        if: github.event_name == 'workflow_dispatch' && inputs.register
+        if: github.event_name != 'pull_request'
         env:
           SHOP: ethc-tyw77f-bp.myshopify.com
           CLIENT_ID: 880568b87da2bef745603ad19896d3ad
           CLIENT_SECRET: ${{ secrets.SHOPIFY_CLIENT_SECRET }}
-          CALLBACK_URL: ${{ vars.DELIVERY_CALLBACK_URL }}
-        run: node scripts/register.mjs
+        run: |
+          if [ -z "$CLIENT_SECRET" ]; then echo "::warning::No SHOPIFY_CLIENT_SECRET secret yet, skipping registration."; exit 0; fi
+          export CALLBACK_URL="${{ vars.DELIVERY_CALLBACK_URL }}"
+          if [ -z "$CALLBACK_URL" ] && [ -f deploy.log ]; then CALLBACK_URL=$(grep -oE 'https://[a-z0-9.-]+\.workers\.dev' deploy.log | head -1); fi
+          if [ -z "$CALLBACK_URL" ]; then echo "::error::Could not find the worker URL."; exit 1; fi
+          echo "Callback: $CALLBACK_URL"
+          curl -fsS "$CALLBACK_URL" && echo
+          node scripts/register.mjs

@@ -22,6 +22,12 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
           if [ -z "$CLOUDFLARE_API_TOKEN" ]; then echo "::warning::No CLOUDFLARE_API_TOKEN secret yet, skipping deploy."; exit 0; fi
+          set -o pipefail
+          # Tolerate a pasted token with spaces, quotes or a "Bearer " prefix.
+          CLOUDFLARE_API_TOKEN=$(printf '%s' "$CLOUDFLARE_API_TOKEN" | sed -E 's/^[[:space:]"]*(Bearer[[:space:]]+)?//; s/[[:space:]"]+$//')
+          CLOUDFLARE_ACCOUNT_ID=$(printf '%s' "$CLOUDFLARE_ACCOUNT_ID" | tr -d '[:space:]"')
+          export CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID
+          echo "::notice::Token length ${#CLOUDFLARE_API_TOKEN}, account id length ${#CLOUDFLARE_ACCOUNT_ID}"
           npx --yes wrangler@4 deploy 2>&1 | tee deploy.log
       - name: Smoke test the live worker
         if: github.event_name != 'pull_request'

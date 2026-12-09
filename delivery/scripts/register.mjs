@@ -28,6 +28,7 @@ const input = { name: NAME, callbackUrl: CALLBACK_URL, active: true, supportsSer
 const data = existing
   ? await gql(`mutation($input: DeliveryCarrierServiceUpdateInput!) { carrierServiceUpdate(input: $input) { carrierService { id active } userErrors { field message } } }`, { input: { id: existing.id, ...input } })
   : await gql(`mutation($input: DeliveryCarrierServiceCreateInput!) { carrierServiceCreate(input: $input) { carrierService { id active } userErrors { field message } } }`, { input });
-console.log(JSON.stringify(data, null, 2));
+console.log(JSON.stringify(data));
+console.log(`::notice::Registered: ${JSON.stringify(data)}`);
 const errs = Object.values(data)[0].userErrors;
 if (errs.length) process.exit(1);

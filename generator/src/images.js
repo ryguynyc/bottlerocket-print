@@ -211,9 +211,9 @@ export function cropUrl(url, r) {
   return withParams(url, { crop: "region", crop_left: r.left, crop_top: r.top, crop_width: r.side, crop_height: r.side, width: s, height: s });
 }
 
-async function storeInShopify(env, src, alt, fetchFn) {
+async function storeInShopify(env, src, alt, fetchFn, ext = "png") {
   const d = await gql(env, `mutation($files: [FileCreateInput!]!) { fileCreate(files: $files) { files { id } userErrors { field message } } }`,
-    { files: [{ originalSource: src, contentType: "IMAGE", alt: alt || "", filename: `generated-${Date.now()}.png` }] }, fetchFn);
+    { files: [{ originalSource: src, contentType: "IMAGE", alt: alt || "", filename: `generated-${Date.now()}.${ext}` }] }, fetchFn);
   const errs = d.fileCreate.userErrors;
   if (errs.length) throw new Error(`Shopify Files: ${errs.map((e) => e.message).join("; ")}`);
   const id = d.fileCreate.files[0].id;
@@ -227,6 +227,28 @@ async function storeInShopify(env, src, alt, fetchFn) {
 }
 
 /**
+ * Stores image bytes the extension made (the straightened product shot) in Shopify Files.
+ * The body streams straight through to Shopify's staged upload, so the Worker does no pixel work.
+ */
+export async function uploadImage(env, body, { contentType = "image/jpeg", size, alt } = {}, fetchFn = fetch) {
+  if (!/^image\/(jpeg|png|webp)$/.test(contentType)) throw new Error("Only JPEG, PNG or WebP");
+  const ext = contentType.split("/")[1].replace("jpeg", "jpg");
+  const d = await gql(env, `mutation($input: [StagedUploadInput!]!) { stagedUploadsCreate(input: $input) { stagedTargets { url resourceUrl parameters { name value } } userErrors { field message } } }`,
+    { input: [{ resource: "IMAGE", filename: `generated-${Date.now()}.${ext}`, mimeType: contentType, httpMethod: "PUT", ...(size ? { fileSize: String(size) } : {}) }] }, fetchFn);
+  const errs = d.stagedUploadsCreate.userErrors;
+  if (errs.length) throw new Error(`Shopify upload: ${errs.map((e) => e.message).join("; ")}`);
+  const t = d.stagedUploadsCreate.stagedTargets[0];
+  const headers = { "Content-Type": contentType };
+  for (const p of t.parameters || []) headers[p.name] = p.value;
+  const put = await fetchFn(t.url, { method: "PUT", headers, body });
+  if (!put.ok) throw new Error(`Shopify upload failed (${put.status})`);
+  const stored = await storeInShopify(env, t.resourceUrl, alt, fetchFn, ext);
+  return { url: stored.url, width: stored.width, height: stored.height };
+}
+
+/**
+ * kind "cutout": background removed and stored, nothing else (the extension straightens it).
+ * kind "label": front-label close-up of an already clean product shot.
  * kind "product": cutout, squared on white, plus the front-label close-up.
  * kind "back": cutout, squared on white.
  * kind "check": OCR only, to guess whether a photo is a back label.
@@ -247,6 +269,19 @@ export async function processImage(env, { src, kind, alt }, fetchFn = fetch) {
     return { src, back: c.kind === "back", photo: c.kind, angle: c.angle, score: c.score, text: text.slice(0, 400) };
   }
 
+  if (kind === "label") {
+    const size = await imageSize(src, fetchFn);
+    if (!size) throw new Error("Couldn't read the photo size");
+    let boxes = [];
+    const notes = [];
+    try {
+      boxes = parseOcrBoxes(await replicateRun(env, florence, { image: src, task_input: "OCR with Region" }, fetchFn));
+    } catch (e) {
+      notes.push(`Label finder failed, cropped the middle of the bottle: ${String(e.message || e).slice(0, 120)}`);
+    }
+    return { src, label: cropUrl(src, labelRegion(boxes, size.w, size.h)), notes };
+  }
+
   const notes = [];
   let cutout = "";
   try {
@@ -255,6 +290,7 @@ export async function processImage(env, { src, kind, alt }, fetchFn = fetch) {
     notes.push(`Background removal failed, used the original: ${String(e.message || e).slice(0, 160)}`);
   }
   const stored = await storeInShopify(env, cutout || src, alt, fetchFn);
+  if (kind === "cutout") return { src, cutout: Boolean(cutout), url: stored.url, width: stored.width, height: stored.height, notes };
   const res = { src, cutout: Boolean(cutout), square: squareUrl(stored.url, stored.width, stored.height), notes };
 
   if (kind === "product") {

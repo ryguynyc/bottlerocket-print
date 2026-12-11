@@ -110,3 +110,25 @@ test("classifyPhoto: tilted, upright, close-up, back, scene", async () => {
   const jpg = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 4, 0, 0, 0xff, 0xc0, 0, 17, 8, 0x04, 0xb0, 0x03, 0x20, 3, 0, 0]);
   assert.deepEqual(imageSizeFromBytes(jpg), { w: 800, h: 1200 });
 });
+
+test("uploadImage: staged PUT then fileCreate", async () => {
+  const { uploadImage } = await import("../src/images.js");
+  const seen = [];
+  const fake = async (url, init = {}) => {
+    const body = typeof init.body === "string" ? init.body : "";
+    const ok = (j) => ({ ok: true, status: 200, json: async () => j });
+    seen.push((init.method || "GET") + " " + url);
+    if (url.endsWith("/admin/oauth/access_token")) return ok({ access_token: "t", expires_in: 3600 });
+    if (url.includes("/graphql.json")) {
+      if (body.includes("stagedUploadsCreate")) return ok({ data: { stagedUploadsCreate: { stagedTargets: [{ url: "https://storage.example/put", resourceUrl: "https://storage.example/r", parameters: [{ name: "x-goog-acl", value: "private" }] }], userErrors: [] } } });
+      if (body.includes("fileCreate")) { assert.match(body, /storage\.example\/r/); return ok({ data: { fileCreate: { files: [{ id: "gid://shopify/MediaImage/9" }], userErrors: [] } } }); }
+      return ok({ data: { node: { fileStatus: "READY", image: { url: "https://cdn.shopify.com/s.jpg", width: 2000, height: 2000 } } } });
+    }
+    if (url === "https://storage.example/put") { assert.equal(init.headers["x-goog-acl"], "private"); return ok({}); }
+    throw new Error("unexpected " + url);
+  };
+  const env = { SHOP: "x.myshopify.com", CLIENT_ID: "c", SHOPIFY_CLIENT_SECRET: "s" };
+  const r = await uploadImage(env, new Uint8Array([1, 2, 3]), { contentType: "image/jpeg", size: 3 }, fake);
+  assert.equal(r.url, "https://cdn.shopify.com/s.jpg");
+  assert.ok(seen.some((x) => x.startsWith("PUT https://storage.example/put")));
+});

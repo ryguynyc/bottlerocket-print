@@ -5,7 +5,10 @@
 //   Zone 1  Manhattan up to and including 59th St, river to river, down to the tip:
 //           $15 per order, free when the cart is $100 or more.
 //   Zone 2  60th St through 125th St: $15 per case, always. A case = 12 items, any mix, rounded up.
-//   Anywhere else: no delivery rate is returned, so the store's normal shipping rates show.
+//   Anywhere else: ground shipping (Standard / Express), calculated at checkout.
+// Dec 11 2026 (RyanG): a Manhattan delivery address sees same-day delivery only, so it is the
+// first (and only) option; shipping is for everywhere else. No delivery dates are sent for
+// delivery, so checkout shows the "Same-day" name instead of "1 business day".
 
 export const CONFIG = {
   zone1Price: 1500, // cents
@@ -143,7 +146,7 @@ export function cartTotals(items) {
 
 const HOURS = "Mon-Sat 1-8 PM, Sun 12-7 PM.";
 
-// Regular US shipping, served here so Manhattan delivery addresses see delivery only.
+// Regular US ground shipping for addresses outside the delivery zones.
 // Mirrors the store's former manual rates (Dec 9 2026): Standard $8, free from $70; Express $15.
 export const SHIPPING = {
   standardPrice: 800,
@@ -174,29 +177,25 @@ export function ratesFor(zone, items, cfg = CONFIG, now = new Date()) {
   const { qty, subtotal } = cartTotals(items);
   if (qty === 0) return [];
   const today = nyToday(now);
-  // Local delivery: next day (or the day after).
-  const deliveryDates = { min_delivery_date: fmt(addDays(today, 1, false)), max_delivery_date: fmt(addDays(today, 2, false)) };
   if (zone === 1) {
     const free = subtotal >= cfg.zone1FreeFrom;
     return [{
-      service_name: "Manhattan delivery",
+      service_name: "Same-day delivery in Manhattan",
       service_code: "br_delivery_below_59",
       total_price: String(free ? 0 : cfg.zone1Price),
-      description: `Delivered by Bottlerocket ${HOURS} Free on orders of $100+.`,
+      description: `59th St and below: free on orders of $100+. Under $100 is $15. Delivered by Bottlerocket ${HOURS}`,
       currency: "USD",
-      ...deliveryDates,
-    }, ...shippingRates(subtotal, today)];
+    }];
   }
   if (zone === 2) {
     const cases = Math.ceil(qty / cfg.itemsPerCase);
     return [{
-      service_name: "Manhattan delivery (59th to 125th St)",
+      service_name: "Same-day delivery in Manhattan (59th to 125th St)",
       service_code: "br_delivery_59_125",
       total_price: String(cases * cfg.zone2PerCase),
-      description: `Delivered by Bottlerocket ${HOURS} $15 per case of 12 (${cases} ${cases === 1 ? "case" : "cases"}).`,
+      description: `59th to 125th St: $15 per case of 12 (${cases} ${cases === 1 ? "case" : "cases"}). Delivered by Bottlerocket ${HOURS}`,
       currency: "USD",
-      ...deliveryDates,
-    }, ...shippingRates(subtotal, today)];
+    }];
   }
   return shippingRates(subtotal, today);
 }

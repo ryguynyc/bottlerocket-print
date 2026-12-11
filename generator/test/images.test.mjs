@@ -91,3 +91,22 @@ test("Replicate 429 throttle: waits and retries instead of failing", async () =>
     assert.equal(posts, 3);
   } finally { globalThis.setTimeout = real; }
 });
+
+test("classifyPhoto: tilted, upright, close-up, back, scene", async () => {
+  const { classifyPhoto, textAngle, imageSizeFromBytes } = await import("../src/images.js");
+  const flat = [[400, 1000, 600, 1000, 600, 1040, 400, 1040], [410, 1060, 590, 1060, 590, 1090, 410, 1090]];
+  const tilt = [[400, 1000, 600, 1080, 590, 1110, 390, 1030], [410, 1060, 590, 1130, 580, 1160, 400, 1090]];
+  assert.ok(Math.abs(textAngle(tilt) - 21.8) < 1);
+  assert.equal(classifyPhoto({ text: "ODDBIRD", quads: flat, w: 1000, h: 2000 }).kind, "upright");
+  assert.equal(classifyPhoto({ text: "ODDBIRD", quads: tilt, w: 1000, h: 2000 }).kind, "tilted");
+  assert.equal(classifyPhoto({ text: "ODDBIRD", quads: [[50, 300, 950, 300, 950, 400, 50, 400]], w: 1000, h: 1000 }).kind, "closeup");
+  assert.equal(classifyPhoto({ text: "NUTRITION FACTS Calories", quads: flat, w: 1000, h: 2000 }).kind, "back");
+  assert.equal(classifyPhoto({ text: "", quads: [], w: 1000, h: 2000 }).kind, "unknown");
+  const up = classifyPhoto({ text: "x", quads: flat, w: 1000, h: 2000 }).score;
+  const scene = classifyPhoto({ text: "x", quads: [[490, 1000, 510, 1000, 510, 1005, 490, 1005]], w: 1000, h: 2000 }).score;
+  assert.ok(up > scene, "bigger label beats a scene shot");
+  const png = new Uint8Array(32); png.set([0x89, 0x50, 0x4e, 0x47], 0); png.set([0, 0, 3, 0x20, 0, 0, 6, 0x40], 16);
+  assert.deepEqual(imageSizeFromBytes(png), { w: 800, h: 1600 });
+  const jpg = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 4, 0, 0, 0xff, 0xc0, 0, 17, 8, 0x04, 0xb0, 0x03, 0x20, 3, 0, 0]);
+  assert.deepEqual(imageSizeFromBytes(jpg), { w: 800, h: 1200 });
+});

@@ -25,6 +25,8 @@ async function admin(query, variables) {
   return json.data;
 }
 
+const HINT_TEXT = {back: 'Back label', upright: 'Straight-on bottle', tilted: 'Tilted', closeup: 'Label close-up', unknown: 'No label text found'};
+
 function Extension() {
   const {data, close, auth} = shopify;
   const productId = data.selected?.[0]?.id;
@@ -37,7 +39,8 @@ function Extension() {
   const [fields, setFields] = useState([]);
   const [images, setImages] = useState([]);
   const [slots, setSlots] = useState({product: '', back: ''});
-  const [backHints, setBackHints] = useState({});
+  const [hints, setHints] = useState({}); // src -> {photo: back|upright|tilted|closeup|unknown, angle}
+  const [cleaned, setCleaned] = useState({}); // `${kind}|${src}` -> cleaned result (square, label)
   const [photoNote, setPhotoNote] = useState('');
   const [replacePhotos, setReplacePhotos] = useState(true);
   const [saved, setSaved] = useState(0);
@@ -85,13 +88,11 @@ function Extension() {
       const found = imageChoices(json);
       const all = [...new Set([...existing, ...found])].slice(0, 10);
       setImages(all);
-      setSlots({product: found[0] || existing[0] || '', back: ''});
-      setBackHints({});
+      setSlots({product: '', back: ''});
+      setHints({});
       setPhotoNote('');
       setStep('review');
-      // Clean the suggested product shot first (Replicate runs one job at a time), then look for a back label.
-      const first = found[0] || existing[0];
-      (first ? prep('product', first).catch(() => null) : Promise.resolve()).then(() => findBackLabel(all));
+      sortPhotos(all);
     } catch (e) {
       setError(String(e.message || e));
       setStep('form');
@@ -99,20 +100,30 @@ function Extension() {
   }
 
   // Reads the text on each photo and suggests the first one that looks like a back label.
-  async function findBackLabel(list) {
-    const hints = {};
-    // One at a time (Replicate allows one prediction at a time on small accounts); stop at the first back label.
-    for (const src of list.slice(0, 4)) {
+  // Reads each photo (one at a time: Replicate runs one job at a time on small accounts) to find a straight-on
+  // bottle shot and a back label, then picks them unless staff already chose.
+  async function sortPhotos(list) {
+    const found = {};
+    let err = '';
+    const todo = list.slice(0, 8);
+    for (let i = 0; i < todo.length; i++) {
+      setPhotoNote(`Checking the photos for a straight-on bottle and a back label (${i + 1} of ${todo.length})…`);
       try {
-        const r = await images_call({src, kind: 'check'}); // fresh token each call: they expire after a minute
-        hints[src] = Boolean(r.back);
-        if (hints[src]) break;
-      } catch (e) { hints.__error = String(e.message || e); }
+        const r = await images_call({src: todo[i], kind: 'check'}); // fresh token each call: they expire after a minute
+        found[todo[i]] = {photo: r.photo || (r.back ? 'back' : 'unknown'), angle: r.angle, score: r.score ?? 0};
+        setHints({...found});
+      } catch (e) { err = String(e.message || e); }
     }
-    setBackHints(hints);
-    if (hints.__error && !list.some((u) => hints[u])) setPhotoNote(`Couldn't read the photos to find a back label (${hints.__error}). Pick it yourself if there is one.`);
-    const back = list.find((u) => hints[u]);
-    if (back) setSlots((sl) => (sl.back || sl.product === back ? sl : {...sl, back}));
+    const ranked = todo.filter((u) => found[u] && found[u].photo !== 'back' && found[u].photo !== 'closeup')
+      .sort((a, b) => found[b].score - found[a].score);
+    const best = ranked[0] || '';
+    const back = todo.find((u) => found[u]?.photo === 'back') || '';
+    setSlots((sl) => ({product: sl.product || best, back: sl.back || (back !== (sl.product || best) ? back : '')}));
+    const notes = [];
+    if (!best) notes.push("Couldn't find a bottle photo. Pick one yourself.");
+    else if (found[best].photo !== 'upright') notes.push(`No straight-on bottle photo here, so the best one is picked (${found[best].photo === 'tilted' ? 'it is tilted' : 'no label text to check it by'}). A retailer's page may have a straight shot: paste it as the brand page and generate again.`);
+    if (err) notes.push(`Some photos couldn't be checked (${err}).`);
+    setPhotoNote(notes.join(' '));
   }
 
   async function images_call(body, token) {
@@ -132,7 +143,9 @@ function Extension() {
     const key = `${kind}|${src}`;
     if (!prepared.current[key]) {
       const alt = `${t} – ${kind === 'product' ? 'bottle photo' : 'back label'}`;
-      prepared.current[key] = images_call({src, kind, alt}).catch((e) => { delete prepared.current[key]; throw e; });
+      prepared.current[key] = images_call({src, kind, alt})
+        .then((r) => { setCleaned((c) => ({...c, [key]: r})); return r; })
+        .catch((e) => { delete prepared.current[key]; setCleaned((c) => ({...c, [key]: {error: String(e.message || e)}})); throw e; });
     }
     return prepared.current[key];
   }
@@ -204,6 +217,16 @@ function Extension() {
     if (use) next[use] = src;
     return next;
   });
+  const preview = (kind, src, part, label) => {
+    if (!src) return <s-stack key={kind + part} direction="block" gap="small-200"><s-text color="subdued">{label}: none</s-text></s-stack>;
+    const r = cleaned[`${kind}|${src}`];
+    return (
+      <s-stack key={kind + part} direction="block" gap="small-200">
+        {r?.[part] ? <s-image src={r[part]} alt={label} aspectRatio="1" objectFit="contain" borderRadius="base"></s-image> : null}
+        <s-text color="subdued">{label}{!r ? ': cleaning…' : r.error ? `: failed (${r.error})` : ''}</s-text>
+      </s-stack>
+    );
+  };
   const photoCount = (slots.product ? 2 : 0) + (slots.back ? 1 : 0);
   const tickedCount = fields.filter((f) => f.checked).length + photoCount;
   const warnings = result ? Object.entries(result.gates || {}).filter(([, v]) => /VERIFY|REJECT/i.test(String(v))) : [];
@@ -262,7 +285,7 @@ function Extension() {
             {images.length > 0 && (
               <s-stack direction="block" gap="small">
                 <s-heading>Photos</s-heading>
-                <s-text color="subdued">Pick the bottle photo and, if there is one, the back label. On Save they're cut out, squared on white, and a front-label close-up is made from the bottle photo. New photos go first, in the order product, label, back.</s-text>
+                <s-text color="subdued">The straight-on bottle photo and the back label are picked for you; change them if needed. They're cut out, squared on white and a front-label close-up is made, shown under "What Save adds". New photos go first: product, label, back.</s-text>
                 <s-grid gridTemplateColumns="repeat(3, 1fr)" gap="small">
                   {images.map((src) => (
                     <s-stack key={src} direction="block" gap="small-200">
@@ -272,10 +295,20 @@ function Extension() {
                         <s-option value="product">Product shot</s-option>
                         <s-option value="back">Back label</s-option>
                       </s-select>
-                      {backHints[src] && <s-text color="subdued">Looks like a back label</s-text>}
+                      {hints[src] && <s-text color="subdued">{HINT_TEXT[hints[src].photo] || ''}{hints[src].photo === 'tilted' && hints[src].angle != null ? ` (${Math.round(Math.abs(hints[src].angle))}°)` : ''}</s-text>}
                     </s-stack>
                   ))}
                 </s-grid>
+                {(slots.product || slots.back) && (
+                  <s-stack direction="block" gap="small-200">
+                    <s-heading>What Save adds</s-heading>
+                    <s-grid gridTemplateColumns="repeat(3, 1fr)" gap="small">
+                      {preview('product', slots.product, 'square', 'Product shot')}
+                      {preview('product', slots.product, 'label', 'Front label')}
+                      {preview('back', slots.back, 'square', 'Back label')}
+                    </s-grid>
+                  </s-stack>
+                )}
                 {(slots.product || slots.back) && (
                   <s-checkbox label="Replace the current bottle, label and back photos (the origin map stays)" checked={replacePhotos} onChange={(e) => setReplacePhotos(e.currentTarget.checked)}></s-checkbox>
                 )}

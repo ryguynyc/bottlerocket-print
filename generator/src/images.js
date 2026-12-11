@@ -89,6 +89,87 @@ export function parseOcrBoxes(out) {
   return boxes;
 }
 
+/** Raw 8-number quads from Florence-2 <OCR_WITH_REGION> output, so the text angle survives. */
+export function parseOcrQuads(out) {
+  const text = typeof out === "string" ? out : JSON.stringify(out ?? "");
+  const m = text.match(/quad_boxes['"]?\s*:\s*\[([\s\S]*?\])\s*\]/);
+  if (!m) return [];
+  const quads = [];
+  for (const q of m[1].matchAll(/\[([^\[\]]+)\]/g)) {
+    const n = q[1].split(",").map((v) => parseFloat(v)).filter((v) => Number.isFinite(v));
+    if (n.length >= 8) quads.push(n.slice(0, 8));
+  }
+  return quads;
+}
+
+/** Median tilt (degrees) of the text lines' top edges; null when there are no usable lines. */
+export function textAngle(quads) {
+  const angles = [];
+  for (const q of quads) {
+    const dx = q[2] - q[0], dy = q[3] - q[1];
+    const len = Math.hypot(dx, dy);
+    if (len < 8) continue;
+    let a = (Math.atan2(dy, dx) * 180) / Math.PI;
+    if (a > 90) a -= 180;
+    if (a < -90) a += 180;
+    angles.push(a);
+  }
+  if (!angles.length) return null;
+  angles.sort((x, y) => x - y);
+  return angles[Math.floor(angles.length / 2)];
+}
+
+/**
+ * What a photo looks like, from its text: "back" (nutrition/ingredients), "closeup" (label fills the frame),
+ * "tilted", "upright", or "unknown" (no readable text, e.g. a scene shot). score ranks product-shot candidates.
+ */
+export function classifyPhoto({ text, quads, w, h }) {
+  if (looksLikeBack(text)) return { kind: "back", angle: null, score: -1 };
+  const boxes = quads.map((n) => {
+    const xs = [n[0], n[2], n[4], n[6]], ys = [n[1], n[3], n[5], n[7]];
+    return { x0: Math.min(...xs), y0: Math.min(...ys), x1: Math.max(...xs), y1: Math.max(...ys) };
+  });
+  const angle = textAngle(quads);
+  if (!boxes.length || !w || !h) return { kind: "unknown", angle, score: 0 };
+  const spanW = (Math.max(...boxes.map((b) => b.x1)) - Math.min(...boxes.map((b) => b.x0))) / w;
+  const spanH = (Math.max(...boxes.map((b) => b.y1)) - Math.min(...boxes.map((b) => b.y0))) / h;
+  if (spanW > 0.45 || spanH > 0.4) return { kind: "closeup", angle, score: -1, span: spanW };
+  if (angle !== null && Math.abs(angle) > 6) return { kind: "tilted", angle, score: 1, span: spanW };
+  // Straight-on: a bigger label (relative to the photo) means the bottle fills the frame, not a scene shot.
+  return { kind: "upright", angle, score: 10 + spanW * 10, span: spanW };
+}
+
+/** Width and height from the first bytes of a PNG, JPEG, GIF or WebP. */
+export function imageSizeFromBytes(b) {
+  const u16 = (i) => (b[i] << 8) | b[i + 1], u32 = (i) => ((b[i] << 24) | (b[i + 1] << 16) | (b[i + 2] << 8) | b[i + 3]) >>> 0;
+  if (b[0] === 0x89 && b[1] === 0x50) return { w: u32(16), h: u32(20) };
+  if (b[0] === 0x47 && b[1] === 0x49) return { w: b[6] | (b[7] << 8), h: b[8] | (b[9] << 8) };
+  if (b[0] === 0x52 && b[8] === 0x57 && b[9] === 0x45) {
+    const t = String.fromCharCode(b[12], b[13], b[14], b[15]);
+    if (t === "VP8X") return { w: 1 + (b[24] | (b[25] << 8) | (b[26] << 16)), h: 1 + (b[27] | (b[28] << 8) | (b[29] << 16)) };
+    if (t === "VP8L") { const v = b[21] | (b[22] << 8) | (b[23] << 16) | (b[24] << 24); return { w: (v & 0x3fff) + 1, h: ((v >> 14) & 0x3fff) + 1 }; }
+    if (t === "VP8 ") return { w: (b[26] | (b[27] << 8)) & 0x3fff, h: (b[28] | (b[29] << 8)) & 0x3fff };
+  }
+  if (b[0] === 0xff && b[1] === 0xd8) {
+    let i = 2;
+    while (i + 9 < b.length) {
+      if (b[i] !== 0xff) { i++; continue; }
+      const marker = b[i + 1];
+      if (marker >= 0xc0 && marker <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(marker)) return { w: u16(i + 7), h: u16(i + 5) };
+      i += 2 + u16(i + 2);
+    }
+  }
+  return null;
+}
+
+async function imageSize(src, fetchFn) {
+  try {
+    const r = await fetchFn(src, { headers: { Range: "bytes=0-131071" } });
+    if (!r.ok) return null;
+    return imageSizeFromBytes(new Uint8Array(await r.arrayBuffer()));
+  } catch { return null; }
+}
+
 export function ocrText(out) {
   const text = typeof out === "string" ? out : JSON.stringify(out ?? "");
   const m = text.match(/labels['"]?\s*:\s*\[([\s\S]*?)\]/);
@@ -156,9 +237,14 @@ export async function processImage(env, { src, kind, alt }, fetchFn = fetch) {
   const florence = env.OCR_MODEL || "lucataco/florence-2-large";
 
   if (kind === "check") {
-    const out = await replicateRun(env, florence, { image: src, task_input: "OCR" }, fetchFn);
+    // One OCR-with-regions call tells us: back label (words), label close-up (text fills the frame), tilt (text angle).
+    const [out, size] = await Promise.all([
+      replicateRun(env, florence, { image: src, task_input: "OCR with Region" }, fetchFn),
+      imageSize(src, fetchFn),
+    ]);
     const text = ocrText(out);
-    return { src, back: looksLikeBack(text), text: text.slice(0, 400) };
+    const c = classifyPhoto({ text, quads: parseOcrQuads(out), w: size?.w, h: size?.h });
+    return { src, back: c.kind === "back", photo: c.kind, angle: c.angle, score: c.score, text: text.slice(0, 400) };
   }
 
   const notes = [];

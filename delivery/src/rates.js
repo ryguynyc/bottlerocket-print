@@ -185,7 +185,7 @@ export function ratesFor(zone, items, cfg = CONFIG, now = new Date()) {
       description: `Delivered by Bottlerocket ${HOURS} Free on orders of $100+.`,
       currency: "USD",
       ...deliveryDates,
-    }];
+    }, ...shippingRates(subtotal, today)];
   }
   if (zone === 2) {
     const cases = Math.ceil(qty / cfg.itemsPerCase);
@@ -196,7 +196,7 @@ export function ratesFor(zone, items, cfg = CONFIG, now = new Date()) {
       description: `Delivered by Bottlerocket ${HOURS} $15 per case of 12 (${cases} ${cases === 1 ? "case" : "cases"}).`,
       currency: "USD",
       ...deliveryDates,
-    }];
+    }, ...shippingRates(subtotal, today)];
   }
   return shippingRates(subtotal, today);
 }

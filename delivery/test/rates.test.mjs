@@ -59,7 +59,10 @@ test("delivery zones get same-day delivery only", () => {
   const r = ratesFor(1, items(2, 2500), undefined, new Date("2026-12-09T20:00:00Z"));
   assert.deepEqual(r.map((x) => x.service_code), ["br_delivery_below_59"]);
   assert.equal(r[0].service_name, "Same-day delivery in Manhattan");
-  assert.equal(r[0].min_delivery_date, undefined);
+  // 3 PM in New York: today. 8 PM: tomorrow.
+  assert.equal(r[0].min_delivery_date, "2026-12-09 12:00:00 -0500");
+  assert.equal(r[0].max_delivery_date, "2026-12-09 12:00:00 -0500");
+  assert.equal(ratesFor(1, items(2, 2500), undefined, new Date("2026-12-10T01:00:00Z"))[0].min_delivery_date, "2026-12-10 12:00:00 -0500");
   assert.deepEqual(ratesFor(2, items(13, 2500)).map((x) => [x.service_code, x.total_price]), [["br_delivery_59_125", "3000"]]);
 });
 

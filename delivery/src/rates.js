@@ -7,8 +7,8 @@
 //   Zone 2  60th St through 125th St: $15 per case, always. A case = 12 items, any mix, rounded up.
 //   Anywhere else: ground shipping (Standard / Express), calculated at checkout.
 // Dec 11 2026 (RyanG): a Manhattan delivery address sees same-day delivery only, so it is the
-// first (and only) option; shipping is for everywhere else. No delivery dates are sent for
-// delivery, so checkout shows the "Same-day" name instead of "1 business day".
+// first (and only) option; shipping is for everywhere else. Delivery is dated today (tomorrow
+// after the 6 PM cutoff); with no date Shopify printed "Ships next business day".
 
 export const CONFIG = {
   zone1Price: 1500, // cents
@@ -173,6 +173,16 @@ function addDays(d, n, businessOnly) {
 }
 const fmt = (d) => `${d.toISOString().slice(0, 10)} 12:00:00 -0500`;
 
+// Same-day delivery date: today, or tomorrow once it's past the cutoff hour in New York.
+export const DELIVERY_CUTOFF_HOUR = 18;
+function nyHour(now) {
+  return Number(new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", hour: "numeric", hourCycle: "h23" }).format(now));
+}
+function deliveryDates(today, now) {
+  const d = nyHour(now) >= DELIVERY_CUTOFF_HOUR ? addDays(today, 1, false) : today;
+  return { min_delivery_date: fmt(d), max_delivery_date: fmt(d) };
+}
+
 export function ratesFor(zone, items, cfg = CONFIG, now = new Date()) {
   const { qty, subtotal } = cartTotals(items);
   if (qty === 0) return [];
@@ -185,6 +195,7 @@ export function ratesFor(zone, items, cfg = CONFIG, now = new Date()) {
       total_price: String(free ? 0 : cfg.zone1Price),
       description: `59th St and below: free on orders of $100+. Under $100 is $15. Delivered by Bottlerocket ${HOURS}`,
       currency: "USD",
+      ...deliveryDates(today, now),
     }];
   }
   if (zone === 2) {
@@ -195,6 +206,7 @@ export function ratesFor(zone, items, cfg = CONFIG, now = new Date()) {
       total_price: String(cases * cfg.zone2PerCase),
       description: `59th to 125th St: $15 per case of 12 (${cases} ${cases === 1 ? "case" : "cases"}). Delivered by Bottlerocket ${HOURS}`,
       currency: "USD",
+      ...deliveryDates(today, now),
     }];
   }
   return shippingRates(subtotal, today);

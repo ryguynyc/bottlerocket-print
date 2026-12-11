@@ -2,7 +2,7 @@ import '@shopify/ui-extensions/preact';
 import {render} from 'preact';
 import {useEffect, useState} from 'preact/hooks';
 import {GENERATOR_URL} from './config.js';
-import {buildFields, buildSave, imageChoices, SAVE_MUTATION, TAGS_MUTATION, REORDER_MUTATION, DELETE_MEDIA_MUTATION} from './fields.js';
+import {buildFields, buildSave, imageChoices, SAVE_MUTATION, TAGS_MUTATION, REORDER_MUTATION, DETACH_MEDIA_MUTATION} from './fields.js';
 
 export default async () => {
   render(<Extension />, document.body);
@@ -161,7 +161,7 @@ function Extension() {
         // Remove the old photos these replace (by their role in the alt text); the origin map stays.
         const roles = [...(slots.product ? ['bottle photo', 'front label'] : []), ...(slots.back ? ['back label'] : [])];
         const old = (product?.media?.nodes || []).filter((m) => m?.id && roles.some((r) => (m.alt || '').toLowerCase().includes(r))).map((m) => m.id);
-        if (old.length) await admin(DELETE_MEDIA_MUTATION, {productId, mediaIds: old}).catch(() => null);
+        if (old.length) await admin(DETACH_MEDIA_MUTATION, {files: old.map((id) => ({id, referencesToRemove: [productId]}))}).catch(() => null);
       }
       if (photos.urls.length) {
         // Put the new photos first: product shot, front label, back label.

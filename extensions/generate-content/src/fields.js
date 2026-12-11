@@ -193,8 +193,9 @@ export function imageChoices(result) {
 export const SAVE_MUTATION = `mutation Save($product: ProductUpdateInput!, $media: [CreateMediaInput!]) {
   productUpdate(product: $product, media: $media) { product { id media(first: 50) { nodes { id } } } userErrors { field message } }
 }`;
-export const DELETE_MEDIA_MUTATION = `mutation Del($productId: ID!, $mediaIds: [ID!]!) {
-  productDeleteMedia(productId: $productId, mediaIds: $mediaIds) { deletedMediaIds mediaUserErrors { field message } }
+// productDeleteMedia is deprecated: detach the old photos from the product instead (they stay in Files).
+export const DETACH_MEDIA_MUTATION = `mutation Detach($files: [FileUpdateInput!]!) {
+  fileUpdate(files: $files) { files { id } userErrors { field message } }
 }`;
 export const REORDER_MUTATION = `mutation Reorder($id: ID!, $moves: [MoveInput!]!) {
   productReorderMedia(id: $id, moves: $moves) { userErrors { field message } }

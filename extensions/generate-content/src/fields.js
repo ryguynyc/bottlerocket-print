@@ -19,6 +19,50 @@ export function htmlToText(html) {
     .replace(/\n{2,}/g, '\n').trim();
 }
 
+// Engine tag suggestions -> the store's tags. Moods become mood:<slug> (the mood collections key off
+// these); diet words become plain tags + brdry.diet; the first origin becomes country:<name>.
+const MOOD_MAP = {
+  'bitter is better': 'bitter-is-better', classic: 'classic', luxury: 'luxurious', luxurious: 'luxurious',
+  hosting: 'social', social: 'social', session: 'day-drinking', 'day drinking': 'day-drinking',
+  botanical: 'botanical', calming: 'calming', celebratory: 'celebratory', 'genius with food': 'genius-with-food',
+  'low sugar': 'low-sugar', spicy: 'spicy', uplifting: 'uplifting', 'something different': 'something-different',
+};
+const DIET_MAP = { vegan: 'Vegan', 'gluten-free': 'Gluten-Free', 'gluten free': 'Gluten-Free', organic: 'Organic' };
+const COUNTRY_FIX = { 'u.s.a.': 'United States', usa: 'United States', 'u.s.': 'United States', 'united states of america': 'United States', 'u.k.': 'United Kingdom', uk: 'United Kingdom', england: 'United Kingdom' };
+
+export function mapTags(suggested, country) {
+  const tags = [], diet = [];
+  for (const raw of suggested || []) {
+    const k = oneLine(raw).toLowerCase();
+    if (MOOD_MAP[k]) tags.push(`mood:${MOOD_MAP[k]}`);
+    else if (DIET_MAP[k]) { tags.push(DIET_MAP[k]); diet.push(DIET_MAP[k]); }
+  }
+  const c = oneLine(country);
+  if (c) tags.push(`country:${COUNTRY_FIX[c.toLowerCase()] || c}`);
+  return { tags: [...new Set(tags)], diet: [...new Set(diet)] };
+}
+
+/**
+ * The product description in the format the migrated products use (div.br-desc): made from, origin,
+ * style line, diet, a stats line, the tasting notes list, the story, then be-aware. The theme shows
+ * the brdry.* fields itself and hides this block when the story matches, so it mainly serves search,
+ * POS, Google and other channels.
+ */
+export function composeDescription(v) {
+  const p = (t) => (oneLine(t) ? `<p>${esc(oneLine(t))}</p>` : '');
+  let origin = [];
+  try { origin = Array.isArray(v.origin) ? v.origin : JSON.parse(v.origin || '[]'); } catch { origin = []; }
+  const stats = [['ABV', v.abv], ['Sugar Content', v.sugar], ['Calories', v.calories], ['Caffeine', v.caffeine], ['Function', v.function]]
+    .filter(([, x]) => oneLine(x)).map(([k, x]) => `${k} ${oneLine(x)}`).join(' ');
+  const notes = [['Eyes', v.eyes], ['Nose', v.nose], ['Mouth', v.mouth], ['Key Ingredients', v.key_ingredients], ['Production Method', v.production_method]]
+    .filter(([, x]) => oneLine(x)).map(([k, x]) => `<li>\n<strong>${k}:</strong> ${esc(oneLine(x))}</li>`);
+  const parts = [p(v.made_from), p(origin.join('  ')), p(v.style_line), p(v.diet), stats ? `<p>${esc(stats)}</p>` : '',
+    notes.length ? `<ul class="br-notes">\n${notes.join('\n')}\n</ul>` : '',
+    oneLine(v.story) ? `<h3>Product Story</h3>\n${multi(v.story).split(/\n+/).map(p).join('\n')}` : '',
+    p(v.be_aware)].filter(Boolean);
+  return parts.length ? `<div class="br-desc">\n${parts.join('\n')}\n</div>` : '';
+}
+
 // [metafield key, label, Shopify type, generator data key, generator compose key (for notes)]
 const METAFIELDS = [
   ['made_from', 'Made from', 'single_line_text_field', 'inventory_made_from', 'made_from'],
@@ -74,9 +118,12 @@ export function buildFields(product, result) {
     out.push(f);
   };
 
+  // The engine's "description" is the five-part style line (color, sweetness, body, two flavors),
+  // which the store keeps in brdry.style_line. The product description itself is rebuilt from the
+  // fields on save, in the same br-desc format as the migrated products (see composeDescription).
   push({
-    id: 'description', label: 'Description', kind: 'description',
-    current: htmlToText(product?.descriptionHtml), value: multi(d.description),
+    id: 'mf:style_line', label: 'Style line', kind: 'metafield', key: 'style_line', type: 'single_line_text_field',
+    current: mf.style_line || '', value: oneLine(d.description), raw: oneLine(d.description),
     note: [notes.description, gateFor(gates, ['description'])].filter(Boolean).join(' · '),
   });
 
@@ -119,10 +166,19 @@ export function buildFields(product, result) {
   }
 
   const have = new Set((product?.tags || []).map((t) => t.toLowerCase()));
-  const newTags = (result?.tags_suggested || []).map(oneLine).filter((t) => t && !have.has(t.toLowerCase()));
-  if (newTags.length) {
-    out.push({ id: 'tags', label: 'Add tags', kind: 'tags', current: '', value: newTags.join(', '), tags: newTags, note: '', flagged: false, checked: true });
+  const { tags: mapped, diet } = mapTags(result?.tags_suggested || [], origin[0] || curOrigin[0] || '');
+  const newTags = mapped.filter((t) => !have.has(t.toLowerCase()));
+  if (diet.length && !mf.diet) {
+    push({ id: 'mf:diet', label: 'Diet tags', kind: 'metafield', key: 'diet', type: 'single_line_text_field', current: '', value: diet.join(', '), raw: diet.join(', '), note: '' });
   }
+  if (newTags.length) {
+    out.push({ id: 'tags', label: 'Add tags (moods, diet, country)', kind: 'tags', current: (product?.tags || []).join(', '), value: newTags.join(', '), tags: newTags, note: '', flagged: false, checked: true });
+  }
+  out.push({
+    id: 'compose', label: 'Rebuild the product description from these fields (same format as the rest of the store)', kind: 'compose',
+    current: htmlToText(product?.descriptionHtml).slice(0, 200), value: '', note: '', flagged: false,
+    checked: !product?.descriptionHtml || out.some((f) => f.checked && f.kind === 'metafield'),
+  });
   return out;
 }
 
@@ -137,6 +193,9 @@ export function imageChoices(result) {
 export const SAVE_MUTATION = `mutation Save($product: ProductUpdateInput!, $media: [CreateMediaInput!]) {
   productUpdate(product: $product, media: $media) { product { id media(last: 10) { nodes { id } } } userErrors { field message } }
 }`;
+export const DELETE_MEDIA_MUTATION = `mutation Del($productId: ID!, $mediaIds: [ID!]!) {
+  productDeleteMedia(productId: $productId, mediaIds: $mediaIds) { deletedMediaIds mediaUserErrors { field message } }
+}`;
 export const REORDER_MUTATION = `mutation Reorder($id: ID!, $moves: [MoveInput!]!) {
   productReorderMedia(id: $id, moves: $moves) { userErrors { field message } }
 }`;
@@ -145,18 +204,28 @@ export const TAGS_MUTATION = `mutation Tags($id: ID!, $tags: [String!]!) {
 }`;
 
 /** Builds the variables for SAVE_MUTATION and TAGS_MUTATION from the ticked fields. */
-export function buildSave(productId, fields, images = [], alt = '') {
+export function buildSave(productId, fields, images = [], alt = '', currentMetafields = {}) {
   const product = { id: productId };
   const metafields = [];
   let tags = [];
   for (const f of fields) {
     if (!f.checked) continue;
     if (f.kind === 'description') product.descriptionHtml = descriptionToHtml(f.value);
+    else if (f.kind === 'compose') continue;
     else if (f.kind === 'seo') product.seo = { title: f.seoTitle || undefined, description: f.seoDescription || undefined };
     else if (f.kind === 'metafield') metafields.push({ namespace: 'brdry', key: f.key, type: f.type, value: f.raw });
     else if (f.kind === 'tags') tags = f.tags;
   }
   if (metafields.length) product.metafields = metafields;
-  const media = images.map((src) => ({ originalSource: src, mediaContentType: 'IMAGE', alt }));
+  if (fields.some((f) => f.kind === 'compose' && f.checked)) {
+    const merged = { ...currentMetafields };
+    for (const m of metafields) merged[m.key] = m.value;
+    const html = composeDescription(merged);
+    if (html) product.descriptionHtml = html;
+  }
+  // images: [{src, alt}] or plain URLs
+  const media = images.map((im) => (typeof im === 'string'
+    ? { originalSource: im, mediaContentType: 'IMAGE', alt }
+    : { originalSource: im.src, mediaContentType: 'IMAGE', alt: im.alt || alt }));
   return { save: { product, media: media.length ? media : null }, tags };
 }

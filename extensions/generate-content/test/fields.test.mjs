@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildFields, buildSave, imageChoices, descriptionToHtml } from '../src/fields.js';
+import { buildFields, buildSave, imageChoices, descriptionToHtml, composeDescription, mapTags } from '../src/fields.js';
 
 const result = {
   data: {
-    description: 'Bright and dry.\r\nGreat with oysters.', product_SEO: 'Aplos Ease | NA Spirit\rCalm, herbal, zero proof.',
+    description: 'Pale gold, dry, light-bodied, citrus, pine', product_SEO: 'Aplos Ease | NA Spirit\rCalm, herbal, zero proof.',
     country: 'United States', state_province: 'New York', region: '', sub_region: '',
     product_calories: '10', product_sugar_content: '0g', eyes: 'Clear\nbright', product_Story: 'Line one\r\nLine two',
     product_Press: '"Superb" — Wine Enthusiast (2024)', product_Recipes: 'See https://brand.com/recipes for cocktails',
@@ -13,7 +13,7 @@ const result = {
   },
   gates: { calories: 'VERIFY: label says 15' },
   field_notes: {},
-  tags_suggested: ['Vegan', 'Functional'],
+  tags_suggested: ['Vegan', 'Functional', 'Bitter is Better'],
   image_candidates: ['https://brand.com/a.jpg', 'http://insecure.jpg', 'https://brand.com/a.jpg'],
 };
 const product = { descriptionHtml: '', seo: {}, tags: ['vegan'], metafields: { sugar: '0g', eyes: 'Clear' } };
@@ -21,7 +21,9 @@ const product = { descriptionHtml: '', seo: {}, tags: ['vegan'], metafields: { s
 test('maps fields, skips identical and empty values', () => {
   const f = buildFields(product, result);
   const ids = f.map((x) => x.id);
-  assert.ok(ids.includes('description'));
+  assert.ok(!ids.includes('description'));
+  assert.equal(f.find((x) => x.id === 'mf:style_line').value, 'Pale gold, dry, light-bodied, citrus, pine');
+  assert.ok(f.find((x) => x.id === 'compose').checked, 'empty description gets rebuilt');
   assert.ok(!ids.includes('mf:sugar'), 'same value skipped');
   assert.ok(!ids.includes('mf:caffeine'), 'empty skipped');
   assert.equal(f.find((x) => x.id === 'mf:eyes').value, 'Clear bright');
@@ -30,7 +32,8 @@ test('maps fields, skips identical and empty values', () => {
   assert.equal(f.find((x) => x.id === 'mf:origin').raw, '["United States","New York"]');
   assert.equal(f.find((x) => x.id === 'mf:recipes').value, 'https://brand.com/recipes');
   assert.ok(!ids.includes('mf:press'), 'no URL in press, so no press link');
-  assert.deepEqual(f.find((x) => x.id === 'tags').tags, ['Functional']);
+  assert.deepEqual(f.find((x) => x.id === 'tags').tags, ['mood:bitter-is-better', 'country:United States'], 'vegan already tagged, Functional has no store mood');
+  assert.equal(f.find((x) => x.id === 'mf:diet').value, 'Vegan');
 });
 
 test('flagged fields are unticked', () => {
@@ -41,15 +44,24 @@ test('flagged fields are unticked', () => {
 
 test('save variables only include ticked fields', () => {
   const f = buildFields(product, result);
-  const { save, tags } = buildSave('gid://shopify/Product/1', f, ['https://brand.com/a.jpg'], 'Ease');
-  assert.match(save.product.descriptionHtml, /<p>Bright and dry.<\/p>\n<p>Great with oysters.<\/p>/);
+  const { save, tags } = buildSave('gid://shopify/Product/1', f, [{ src: 'https://brand.com/a.jpg', alt: 'Ease – bottle photo' }], 'Ease', product.metafields);
+  assert.match(save.product.descriptionHtml, /^<div class="br-desc">\n<p>United States  New York<\/p>\n<p>Pale gold, dry, light-bodied, citrus, pine<\/p>\n<p>Vegan<\/p>\n<p>Sugar Content 0g<\/p>/, 'flagged calories left out');
+  assert.match(save.product.descriptionHtml, /<strong>Eyes:<\/strong> Clear<\/li>/, 'keeps current eyes (not replaced)');
+  assert.match(save.product.descriptionHtml, /<h3>Product Story<\/h3>\n<p>Line one<\/p>\n<p>Line two<\/p>/);
+  assert.equal(save.media[0].alt, 'Ease – bottle photo');
   assert.equal(save.product.seo.title, 'Aplos Ease | NA Spirit');
   assert.ok(!save.product.metafields.some((m) => m.key === 'calories'));
   assert.ok(!save.product.metafields.some((m) => m.key === 'eyes'));
   assert.ok(save.product.metafields.some((m) => m.key === 'brand_url' && m.type === 'url'));
-  assert.deepEqual(tags, ['Functional']);
+  assert.deepEqual(tags, ['mood:bitter-is-better', 'country:United States']);
   assert.equal(save.media[0].mediaContentType, 'IMAGE');
 });
 
 test('images: https only, deduped', () => assert.deepEqual(imageChoices(result), ['https://brand.com/a.jpg']));
 test('description escapes html', () => assert.equal(descriptionToHtml('a<b>'), '<div class="br-desc">\n<p>a&lt;b&gt;</p>\n</div>'));
+
+test('compose matches the migrated layout', () => {
+  const html = composeDescription({ made_from: 'Filtered water', origin: '["United States","New York"]', style_line: 'Clear, dry', diet: 'Vegan', abv: '0.0', sugar: '0g', calories: '10', function: 'Relax', eyes: 'Clear', nose: 'Yuzu', story: 'A story.', be_aware: 'Contains: hemp.' });
+  assert.equal(html, '<div class="br-desc">\n<p>Filtered water</p>\n<p>United States  New York</p>\n<p>Clear, dry</p>\n<p>Vegan</p>\n<p>ABV 0.0 Sugar Content 0g Calories 10 Function Relax</p>\n<ul class="br-notes">\n<li>\n<strong>Eyes:</strong> Clear</li>\n<li>\n<strong>Nose:</strong> Yuzu</li>\n</ul>\n<h3>Product Story</h3>\n<p>A story.</p>\n<p>Contains: hemp.</p>\n</div>');
+});
+test('mapTags', () => assert.deepEqual(mapTags(['Luxury', 'Organic', 'Gift'], 'U.S.A.'), { tags: ['mood:luxurious', 'Organic', 'country:United States'], diet: ['Organic'] }));

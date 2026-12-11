@@ -55,9 +55,9 @@ test("outside delivery zones gets Standard + Express only", () => {
   assert.equal(ratesFor(0, items(4, 2000))[0].total_price, "0"); // $80 >= $70
 });
 
-test("delivery zones get delivery only, with dates", () => {
+test("delivery zones get delivery first, then Standard + Express", () => {
   const r = ratesFor(1, items(2, 2500), undefined, new Date("2026-12-09T20:00:00Z"));
-  assert.equal(r.length, 1);
+  assert.deepEqual(r.map((x) => x.service_code), ["br_delivery_below_59", "br_standard", "br_express"]);
   assert.equal(r[0].min_delivery_date, "2026-12-10 12:00:00 -0500");
   const s = ratesFor(0, items(1, 2500), undefined, new Date("2026-12-11T20:00:00Z")); // Friday
   assert.equal(s[1].min_delivery_date, "2026-12-16 12:00:00 -0500"); // +3 business days

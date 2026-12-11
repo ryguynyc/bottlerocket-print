@@ -1,6 +1,6 @@
 import '@shopify/ui-extensions/preact';
 import {render} from 'preact';
-import {useEffect, useState} from 'preact/hooks';
+import {useEffect, useRef, useState} from 'preact/hooks';
 import {GENERATOR_URL} from './config.js';
 import {buildFields, buildSave, imageChoices, SAVE_MUTATION, TAGS_MUTATION, REORDER_MUTATION, DETACH_MEDIA_MUTATION} from './fields.js';
 
@@ -41,6 +41,8 @@ function Extension() {
   const [photoNote, setPhotoNote] = useState('');
   const [replacePhotos, setReplacePhotos] = useState(true);
   const [saved, setSaved] = useState(0);
+  // Photo cleanup started as soon as a photo is picked, so Save doesn't wait for it.
+  const prepared = useRef({});
 
   useEffect(() => {
     (async () => {
@@ -87,7 +89,9 @@ function Extension() {
       setBackHints({});
       setPhotoNote('');
       setStep('review');
-      findBackLabel(all);
+      // Clean the suggested product shot first (Replicate runs one job at a time), then look for a back label.
+      const first = found[0] || existing[0];
+      (first ? prep('product', first).catch(() => null) : Promise.resolve()).then(() => findBackLabel(all));
     } catch (e) {
       setError(String(e.message || e));
       setStep('form');
@@ -96,12 +100,11 @@ function Extension() {
 
   // Reads the text on each photo and suggests the first one that looks like a back label.
   async function findBackLabel(list) {
-    const token = await auth.idToken();
     const hints = {};
     // One at a time (Replicate allows one prediction at a time on small accounts); stop at the first back label.
     for (const src of list.slice(0, 4)) {
       try {
-        const r = await images_call({src, kind: 'check'}, token);
+        const r = await images_call({src, kind: 'check'}); // fresh token each call: they expire after a minute
         hints[src] = Boolean(r.back);
         if (hints[src]) break;
       } catch (e) { hints.__error = String(e.message || e); }
@@ -123,12 +126,28 @@ function Extension() {
     return j;
   }
 
+  // Starts (once) the cleanup of a picked photo and remembers it; a failed run is retried on the next call.
+  function prep(kind, src) {
+    const t = product?.title || '';
+    const key = `${kind}|${src}`;
+    if (!prepared.current[key]) {
+      const alt = `${t} – ${kind === 'product' ? 'bottle photo' : 'back label'}`;
+      prepared.current[key] = images_call({src, kind, alt}).catch((e) => { delete prepared.current[key]; throw e; });
+    }
+    return prepared.current[key];
+  }
+
+  useEffect(() => {
+    if (step !== 'review') return;
+    if (slots.product) prep('product', slots.product).catch(() => null);
+    if (slots.back) prep('back', slots.back).catch(() => null);
+  }, [step, slots.product, slots.back]);
+
   async function cleanPhotos() {
     const t = product?.title || '';
-    const token = await auth.idToken();
     const [p, b] = await Promise.all([
-      slots.product ? images_call({src: slots.product, kind: 'product', alt: `${t} – bottle photo`}, token) : null,
-      slots.back ? images_call({src: slots.back, kind: 'back', alt: `${t} – back label`}, token) : null,
+      slots.product ? prep('product', slots.product) : null,
+      slots.back ? prep('back', slots.back) : null,
     ]);
     const urls = [];
     const notes = [];
@@ -144,7 +163,7 @@ function Extension() {
     try {
       let photos = {urls: [], notes: []};
       if (slots.product || slots.back) {
-        setPhotoNote('Cleaning photos (background removal, square on white, label close-up)…');
+        setPhotoNote('Finishing the photo cleanup (started when you picked them)…');
         photos = await cleanPhotos();
         setPhotoNote(photos.notes.join(' · '));
       }

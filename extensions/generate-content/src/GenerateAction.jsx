@@ -2,7 +2,7 @@ import '@shopify/ui-extensions/preact';
 import {render} from 'preact';
 import {useEffect, useRef, useState} from 'preact/hooks';
 import {GENERATOR_URL} from './config.js';
-import {canStraighten, straightenToSquare} from './straighten.js';
+import {straightenFromUrl} from './pixels.js';
 import {buildFields, buildSave, imageChoices, SAVE_MUTATION, TAGS_MUTATION, REORDER_MUTATION, DETACH_MEDIA_MUTATION} from './fields.js';
 
 export default async () => {
@@ -151,14 +151,12 @@ function Extension() {
     return prepared.current[key];
   }
 
-  // Cut out on Replicate, straighten + centre on white here (Shopify's CDN can't rotate), store it, then crop the label.
+  // Cut out on Replicate, straighten + centre on white here in plain JS (no canvas in the sandbox; Shopify's CDN can't rotate), store it, then crop the label.
   async function cleanProduct(src, alt) {
-    if (!canStraighten()) return images_call({src, kind: 'product', alt});
     try {
       const c = await images_call({src, kind: 'cutout', alt});
-      const st = await straightenToSquare(c.url);
-      if (!st) return images_call({src, kind: 'product', alt});
-      const up = await upload(st.blob, alt);
+      const st = await straightenFromUrl(c.url);
+      const up = await upload(st.bytes, 'image/png', alt);
       const l = await images_call({src: up.url, kind: 'label'});
       const notes = [...(c.notes || []), ...(l.notes || [])];
       if (st.rotated) notes.unshift(`Straightened by ${Math.abs(st.rotated)}°.`);
@@ -169,11 +167,11 @@ function Extension() {
     }
   }
 
-  async function upload(blob, alt) {
+  async function upload(bytes, type, alt) {
     const res = await fetch(GENERATOR_URL.replace(/\/+$/, '') + '/upload?alt=' + encodeURIComponent(alt || ''), {
       method: 'POST',
-      headers: {'content-type': blob.type || 'image/jpeg', authorization: `Bearer ${await auth.idToken()}`},
-      body: blob,
+      headers: {'content-type': type, authorization: `Bearer ${await auth.idToken()}`},
+      body: bytes,
     });
     const j = await res.json().catch(() => ({status: 'error', message: `Upload answered ${res.status}`}));
     if (j.status !== 'success') throw new Error(j.message || 'Upload failed');
@@ -254,6 +252,7 @@ function Extension() {
       <s-stack key={kind + part} direction="block" gap="small-200">
         {r?.[part] ? <s-image src={r[part]} alt={label} aspectRatio="1" objectFit="contain" borderRadius="base"></s-image> : null}
         <s-text color="subdued">{label}{!r ? ': cleaning…' : r.error ? `: failed (${r.error})` : part === 'square' && r.rotated ? ` (straightened ${Math.abs(r.rotated)}°)` : ''}</s-text>
+        {part === 'square' && r?.notes?.some((n) => /Couldn't straighten/.test(n)) ? <s-text tone="warning">{r.notes.find((n) => /Couldn't straighten/.test(n))}</s-text> : null}
       </s-stack>
     );
   };

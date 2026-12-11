@@ -1,0 +1,73 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { parseOcrBoxes, labelRegion, squareUrl, cropUrl, looksLikeBack, outputUrl, ocrText, processImage } from "../src/images.js";
+
+test("parses Florence quad boxes from a python-ish string", () => {
+  const out = { text: "{'<OCR_WITH_REGION>': {'quad_boxes': [[10.5, 20, 110, 20, 110, 40, 10.5, 40], [30, 60, 90, 60, 90, 80, 30, 80]], 'labels': ['</s>ACME', 'TONIC']}}" };
+  const b = parseOcrBoxes(out);
+  assert.equal(b.length, 2);
+  assert.deepEqual(b[0], { x0: 10.5, y0: 20, x1: 110, y1: 40 });
+  assert.match(ocrText(out), /ACME/);
+});
+
+test("label region: square around text, inside the image", () => {
+  const r = labelRegion([{ x0: 100, y0: 900, x1: 500, y1: 1100 }], 600, 1600);
+  assert.equal(r.side, 520);
+  assert.ok(r.left >= 0 && r.left + r.side <= 600);
+  assert.ok(r.top <= 900 && r.top + r.side >= 1100);
+});
+
+test("label region falls back to the middle of a tall bottle", () => {
+  const r = labelRegion([], 600, 1600);
+  assert.equal(r.side, 540);
+  assert.ok(r.top > 600);
+});
+
+test("label region clamps to image width", () => {
+  const r = labelRegion([{ x0: 0, y0: 100, x1: 600, y1: 900 }], 600, 1600);
+  assert.equal(r.side, 600);
+  assert.equal(r.left, 0);
+});
+
+test("cdn urls", () => {
+  assert.equal(squareUrl("https://cdn.shopify.com/a.png?v=1", 686, 1572), "https://cdn.shopify.com/a.png?v=1&width=1572&height=1572&pad_color=ffffff");
+  assert.match(cropUrl("https://cdn.shopify.com/a.png?v=1", { left: 0, top: 700, side: 686 }), /crop=region&crop_left=0&crop_top=700&crop_width=686&crop_height=686&width=686&height=686/);
+});
+
+test("back label words", () => {
+  assert.ok(looksLikeBack("Nutrition Facts Serving size 12 fl oz"));
+  assert.ok(!looksLikeBack("ACME Tonic Botanical"));
+});
+
+test("output url shapes", () => {
+  assert.equal(outputUrl("https://x/a.png"), "https://x/a.png");
+  assert.equal(outputUrl(["https://x/b.png"]), "https://x/b.png");
+  assert.equal(outputUrl({ image: "https://x/c.png" }), "https://x/c.png");
+});
+
+test("processImage end to end with fake Replicate + Shopify", async () => {
+  const calls = [];
+  const fake = async (url, init = {}) => {
+    calls.push(url);
+    const body = init.body && typeof init.body === "string" ? init.body : "";
+    const ok = (j) => ({ ok: true, status: 200, json: async () => j });
+    if (url.endsWith("/admin/oauth/access_token")) return ok({ access_token: "t", expires_in: 3600 });
+    if (url.includes("api.replicate.com/v1/models/")) return ok({ latest_version: { id: "v1" } });
+    if (url.endsWith("/v1/predictions")) {
+      return JSON.parse(body).input.task_input
+        ? ok({ status: "succeeded", output: { text: "{'<OCR_WITH_REGION>': {'quad_boxes': [[100,900,500,900,500,1100,100,1100]], 'labels': ['X']}}" } })
+        : ok({ status: "succeeded", output: "https://replicate.delivery/cut.png" });
+    }
+    if (url.includes("/graphql.json")) {
+      if (body.includes("fileCreate")) return ok({ data: { fileCreate: { files: [{ id: "gid://shopify/MediaImage/1" }], userErrors: [] } } });
+      return ok({ data: { node: { fileStatus: "READY", image: { url: "https://cdn.shopify.com/c.png?v=2", width: 600, height: 1600 } } } });
+    }
+    throw new Error("unexpected " + url);
+  };
+  const env = { SHOP: "x.myshopify.com", CLIENT_ID: "c", SHOPIFY_CLIENT_SECRET: "s", REPLICATE_API_TOKEN: "r" };
+  const res = await processImage(env, { src: "https://brand.com/bottle.jpg", kind: "product", alt: "ACME" }, fake);
+  assert.equal(res.cutout, true);
+  assert.equal(res.square, "https://cdn.shopify.com/c.png?v=2&width=1600&height=1600&pad_color=ffffff");
+  assert.match(res.label, /crop_left=40&crop_top=740&crop_width=520/);
+  assert.ok(calls.length < 50, "stays under the Worker subrequest limit");
+});

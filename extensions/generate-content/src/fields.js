@@ -135,7 +135,10 @@ export function imageChoices(result) {
 }
 
 export const SAVE_MUTATION = `mutation Save($product: ProductUpdateInput!, $media: [CreateMediaInput!]) {
-  productUpdate(product: $product, media: $media) { product { id } userErrors { field message } }
+  productUpdate(product: $product, media: $media) { product { id media(last: 10) { nodes { id } } } userErrors { field message } }
+}`;
+export const REORDER_MUTATION = `mutation Reorder($id: ID!, $moves: [MoveInput!]!) {
+  productReorderMedia(id: $id, moves: $moves) { userErrors { field message } }
 }`;
 export const TAGS_MUTATION = `mutation Tags($id: ID!, $tags: [String!]!) {
   tagsAdd(id: $id, tags: $tags) { userErrors { field message } }

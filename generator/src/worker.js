@@ -3,6 +3,7 @@
 // The extension sends a Shopify session token; we verify it, then forward the request
 // with the engine key kept as a Worker secret (GENERATOR_API_KEY).
 import { verifySessionToken } from "./auth.js";
+import { processImage } from "./images.js";
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -16,13 +17,24 @@ export default {
   async fetch(request, env) {
     if (request.method === "OPTIONS") return new Response(null, { headers: CORS });
     if (request.method === "GET") {
-      return json({ ok: true, service: "bottlerocket-generator", configured: Boolean(env.GENERATOR_API_KEY && env.SHOPIFY_CLIENT_SECRET) });
+      return json({ ok: true, service: "bottlerocket-generator", configured: Boolean(env.GENERATOR_API_KEY && env.SHOPIFY_CLIENT_SECRET), images: Boolean(env.REPLICATE_API_TOKEN) });
     }
     if (request.method !== "POST") return json({ status: "error", message: "Method not allowed" }, 405);
 
     const token = (request.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
     const auth = await verifySessionToken(token, { secret: env.SHOPIFY_CLIENT_SECRET, clientId: env.CLIENT_ID, shop: env.SHOP });
     if (!auth.ok) return json({ status: "error", message: `Not authorized (${auth.reason})` }, 401);
+    const path = new URL(request.url).pathname.replace(/\/+$/, "");
+    if (path === "/images") {
+      let b;
+      try { b = await request.json(); } catch { return json({ status: "error", message: "Bad JSON" }, 400); }
+      if (!["product", "back", "check"].includes(b.kind)) return json({ status: "error", message: "kind must be product, back or check" }, 400);
+      try {
+        return json({ status: "success", ...(await processImage(env, b)) });
+      } catch (e) {
+        return json({ status: "error", message: String(e.message || e).slice(0, 300) }, 502);
+      }
+    }
     if (!env.GENERATOR_API_KEY) return json({ status: "error", message: "Generator key not set up yet (GENERATOR_API_KEY)" }, 500);
 
     let body;

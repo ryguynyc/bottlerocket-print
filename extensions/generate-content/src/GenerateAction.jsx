@@ -101,9 +101,10 @@ function Extension() {
       try {
         const r = await images_call({src, kind: 'check'}, token);
         hints[src] = Boolean(r.back);
-      } catch { /* suggestion only */ }
+      } catch (e) { hints.__error = String(e.message || e); }
     }));
     setBackHints(hints);
+    if (hints.__error && !list.some((u) => hints[u])) setPhotoNote(`Couldn't read the photos to find a back label (${hints.__error}). Pick it yourself if there is one.`);
     const back = list.find((u) => hints[u]);
     if (back) setSlots((sl) => (sl.back || sl.product === back ? sl : {...sl, back}));
   }
@@ -195,7 +196,7 @@ function Extension() {
           <s-stack direction="block" gap="base">
             <s-text>Researches this product and writes its description, tasting notes, story, details and photos. You review everything before it saves.</s-text>
             <s-text-field label="Product name (brand and name)" value={name} disabled={step === 'generating'} onInput={(e) => setName(e.currentTarget.value)}></s-text-field>
-            <s-url-field label="Brand's product page (optional, makes it more accurate)" value={url} disabled={step === 'generating'} onInput={(e) => setUrl(e.currentTarget.value)}></s-url-field>
+            <s-url-field label="Brand's product page (optional; check it's this exact product, or clear it)" value={url} disabled={step === 'generating'} onInput={(e) => setUrl(e.currentTarget.value)}></s-url-field>
             {step === 'generating' && (
               <s-stack direction="inline" gap="small" alignItems="center">
                 <s-spinner accessibilityLabel="Generating"></s-spinner>

@@ -50,8 +50,9 @@ async function replicateRun(env, model, input, fetchFn = fetch) {
   });
   let p = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(`Replicate ${model}: ${r.status} ${String(p.detail || p.title || "").slice(0, 160)}`);
-  for (let i = 0; i < 8 && p.status && !["succeeded", "failed", "canceled"].includes(p.status) && p.urls?.get; i++) {
-    await sleep(2500);
+  // Community models can cold-start for a minute or two: keep checking (about 2 more minutes).
+  for (let i = 0; i < 15 && p.status && !["succeeded", "failed", "canceled"].includes(p.status) && p.urls?.get; i++) {
+    await sleep(8000);
     p = await (await fetchFn(p.urls.get, { headers: H })).json();
   }
   if (p.status !== "succeeded") throw new Error(`Replicate ${model}: ${p.status || "no result"} ${String(p.error || "").slice(0, 160)}`);
@@ -128,7 +129,7 @@ async function storeInShopify(env, src, alt, fetchFn) {
   const errs = d.fileCreate.userErrors;
   if (errs.length) throw new Error(`Shopify Files: ${errs.map((e) => e.message).join("; ")}`);
   const id = d.fileCreate.files[0].id;
-  for (let i = 0; i < 12; i++) {
+  for (let i = 0; i < 10; i++) {
     await sleep(i < 3 ? 1500 : 2500);
     const n = (await gql(env, `query($id: ID!) { node(id: $id) { ... on MediaImage { fileStatus image { url width height } } } }`, { id }, fetchFn)).node;
     if (n?.fileStatus === "READY" && n.image?.url) return { id, ...n.image };

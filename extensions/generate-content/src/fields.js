@@ -1,0 +1,159 @@
+// Turns a dry-generate result into reviewable fields, and the chosen fields into
+// one Admin GraphQL productUpdate (+ tagsAdd). Pure functions: tested in test/.
+
+const oneLine = (v) => String(v ?? '').replace(/\s*[\r\n]+\s*/g, ' ').trim();
+const multi = (v) => String(v ?? '').replace(/\r\n?/g, '\n').trim();
+const isUrl = (v) => /^https?:\/\/\S+$/i.test(String(v || '').trim());
+const firstUrl = (v) => (String(v || '').match(/https?:\/\/[^\s)"'<>]+/) || [])[0] || '';
+const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+export function descriptionToHtml(text) {
+  const paras = multi(text).split(/\n\s*\n|\n/).map((p) => p.trim()).filter(Boolean);
+  if (!paras.length) return '';
+  return `<div class="br-desc">\n${paras.map((p) => `<p>${esc(p)}</p>`).join('\n')}\n</div>`;
+}
+
+export function htmlToText(html) {
+  return String(html || '').replace(/<\/(p|li|h\d|div)>/gi, '\n').replace(/<[^>]+>/g, '')
+    .replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&#39;|&apos;/g, "'").replace(/&quot;/g, '"')
+    .replace(/\n{2,}/g, '\n').trim();
+}
+
+// [metafield key, label, Shopify type, generator data key, generator compose key (for notes)]
+const METAFIELDS = [
+  ['made_from', 'Made from', 'single_line_text_field', 'inventory_made_from', 'made_from'],
+  ['abv', 'ABV', 'single_line_text_field', 'product_abv_proof', 'abv_class'],
+  ['calories', 'Calories', 'single_line_text_field', 'product_calories', 'calories'],
+  ['sugar', 'Sugar', 'single_line_text_field', 'product_sugar_content', 'sugar'],
+  ['caffeine', 'Caffeine', 'single_line_text_field', 'product_caffeine', 'caffeine'],
+  ['function', 'Product function', 'single_line_text_field', 'product_function', 'functional_effects'],
+  ['be_aware', 'Be aware', 'single_line_text_field', 'Inventory_Restrictions', 'restrictions'],
+  ['eyes', 'Eyes', 'single_line_text_field', 'eyes', 'eyes'],
+  ['nose', 'Nose', 'single_line_text_field', 'nose', 'nose'],
+  ['mouth', 'Mouth', 'single_line_text_field', 'mouth', 'mouth'],
+  ['key_ingredients', 'Key ingredients', 'multi_line_text_field', 'product_Identity_key_ingredients', 'key_ingredients'],
+  ['production_method', 'Production method', 'single_line_text_field', 'product_Identity_production_method', 'production_method'],
+  ['story', 'Product story', 'multi_line_text_field', 'product_Story', 'story'],
+  ['serve', 'Serve', 'single_line_text_field', 'product_Serve', 'serve'],
+  ['closest_analog', 'Closest analog', 'single_line_text_field', 'product_Closest_Analog', 'closest_analog'],
+  ['pairings', 'Pairings', 'multi_line_text_field', 'Inventory_Pairings', 'pairings'],
+  ['press_quote', 'Press quote', 'multi_line_text_field', 'product_Press', 'press'],
+];
+
+const FLAG = /VERIFY|REJECT|incomplete|failed|drift|unverified/i;
+
+/** Gate messages that mention a field, so the review screen can flag it. */
+function gateFor(gates, names) {
+  const hits = [];
+  for (const [g, msg] of Object.entries(gates || {})) {
+    const text = `${g} ${msg}`;
+    if (!FLAG.test(String(msg))) continue;
+    if (names.some((n) => n && new RegExp(`\\b${n.replace(/_/g, '[_ ]')}\\b`, 'i').test(text))) hits.push(`${g}: ${msg}`);
+  }
+  return hits.join(' · ');
+}
+
+/**
+ * product: { descriptionHtml, seo:{title,description}, tags:[], metafields:{key:value} }
+ * result: dry-generate JSON
+ * Returns [{id, label, kind, current, value, note, flagged, checked, ...}]
+ */
+export function buildFields(product, result) {
+  const d = result?.data || {};
+  const notes = result?.field_notes || {};
+  const gates = result?.gates || {};
+  const mf = product?.metafields || {};
+  const out = [];
+  const push = (f) => {
+    if (!f.value || (Array.isArray(f.value) && !f.value.length)) return;
+    const empty = !f.current || (Array.isArray(f.current) && !f.current.length);
+    const same = JSON.stringify(f.current) === JSON.stringify(f.value);
+    if (same) return;
+    f.flagged = Boolean(f.note && FLAG.test(f.note));
+    f.checked = empty && !f.flagged;
+    out.push(f);
+  };
+
+  push({
+    id: 'description', label: 'Description', kind: 'description',
+    current: htmlToText(product?.descriptionHtml), value: multi(d.description),
+    note: [notes.description, gateFor(gates, ['description'])].filter(Boolean).join(' · '),
+  });
+
+  const [seoTitle = '', ...seoRest] = String(d.product_SEO || '').split(/\r\n?|\n/);
+  const seoDesc = seoRest.join(' ').trim();
+  if (seoTitle || seoDesc) {
+    push({
+      id: 'seo', label: 'SEO title and description', kind: 'seo',
+      current: [product?.seo?.title, product?.seo?.description].filter(Boolean).join(' / '),
+      value: [oneLine(seoTitle), oneLine(seoDesc)].filter(Boolean).join(' / '),
+      seoTitle: oneLine(seoTitle).slice(0, 70), seoDescription: oneLine(seoDesc).slice(0, 320),
+      note: gateFor(gates, ['seo']),
+    });
+  }
+
+  const origin = [d.country, d.state_province, d.region, d.sub_region].map(oneLine).filter(Boolean);
+  let curOrigin = [];
+  try { curOrigin = mf.origin ? JSON.parse(mf.origin) : []; } catch { curOrigin = []; }
+  push({
+    id: 'mf:origin', label: 'Origin', kind: 'metafield', key: 'origin', type: 'list.single_line_text_field',
+    current: curOrigin.join(' > '), value: origin.join(' > '), raw: JSON.stringify(origin),
+    note: [notes.country, gateFor(gates, ['country', 'origin', 'region'])].filter(Boolean).join(' · '),
+  });
+
+  for (const [key, label, type, dataKey, cKey] of METAFIELDS) {
+    const v = type === 'single_line_text_field' ? oneLine(d[dataKey]) : multi(d[dataKey]);
+    push({
+      id: `mf:${key}`, label, kind: 'metafield', key, type,
+      current: mf[key] || '', value: v, raw: v,
+      note: [notes[cKey], gateFor(gates, [cKey, key])].filter(Boolean).join(' · '),
+    });
+  }
+
+  const press = firstUrl(d.product_Press);
+  if (press) push({ id: 'mf:press', label: 'Press link', kind: 'metafield', key: 'press', type: 'url', current: mf.press || '', value: press, raw: press, note: '' });
+  const recipes = isUrl(d.product_Recipes) ? String(d.product_Recipes).trim() : firstUrl(d.product_Recipes);
+  if (recipes) push({ id: 'mf:recipes', label: 'Recipes link', kind: 'metafield', key: 'recipes', type: 'url', current: mf.recipes || '', value: recipes, raw: recipes, note: notes.recipes || '' });
+  if (isUrl(d.url_key_Text)) {
+    push({ id: 'mf:brand_url', label: 'Brand page link', kind: 'metafield', key: 'brand_url', type: 'url', current: mf.brand_url || '', value: String(d.url_key_Text).trim(), raw: String(d.url_key_Text).trim(), note: result?.discovery_note || '' });
+  }
+
+  const have = new Set((product?.tags || []).map((t) => t.toLowerCase()));
+  const newTags = (result?.tags_suggested || []).map(oneLine).filter((t) => t && !have.has(t.toLowerCase()));
+  if (newTags.length) {
+    out.push({ id: 'tags', label: 'Add tags', kind: 'tags', current: '', value: newTags.join(', '), tags: newTags, note: '', flagged: false, checked: true });
+  }
+  return out;
+}
+
+/** Image choices: processed shots first, then the page's candidates. */
+export function imageChoices(result) {
+  const d = result?.data || {};
+  const urls = [d.Picture_Whole, d.image_url_front, d.image_url_back, ...(result?.image_candidates || [])]
+    .map((u) => (typeof u === 'string' ? u : u?.url || u?.src || '')).filter((u) => /^https:\/\//i.test(u));
+  return [...new Set(urls)].slice(0, 10);
+}
+
+export const SAVE_MUTATION = `mutation Save($product: ProductUpdateInput!, $media: [CreateMediaInput!]) {
+  productUpdate(product: $product, media: $media) { product { id } userErrors { field message } }
+}`;
+export const TAGS_MUTATION = `mutation Tags($id: ID!, $tags: [String!]!) {
+  tagsAdd(id: $id, tags: $tags) { userErrors { field message } }
+}`;
+
+/** Builds the variables for SAVE_MUTATION and TAGS_MUTATION from the ticked fields. */
+export function buildSave(productId, fields, images = [], alt = '') {
+  const product = { id: productId };
+  const metafields = [];
+  let tags = [];
+  for (const f of fields) {
+    if (!f.checked) continue;
+    if (f.kind === 'description') product.descriptionHtml = descriptionToHtml(f.value);
+    else if (f.kind === 'seo') product.seo = { title: f.seoTitle || undefined, description: f.seoDescription || undefined };
+    else if (f.kind === 'metafield') metafields.push({ namespace: 'brdry', key: f.key, type: f.type, value: f.raw });
+    else if (f.kind === 'tags') tags = f.tags;
+  }
+  if (metafields.length) product.metafields = metafields;
+  const media = images.map((src) => ({ originalSource: src, mediaContentType: 'IMAGE', alt }));
+  return { save: { product, media: media.length ? media : null }, tags };
+}

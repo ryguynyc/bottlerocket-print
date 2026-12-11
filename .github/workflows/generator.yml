@@ -1,0 +1,42 @@
+name: Generator bridge (Cloudflare Worker)
+on:
+  push:
+    branches: [main]
+    paths: ["generator/**", ".github/workflows/generator.yml"]
+  pull_request:
+    paths: ["generator/**"]
+  workflow_dispatch:
+jobs:
+  test-and-deploy:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: generator } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm test
+      - name: Deploy worker and set its secrets
+        if: github.event_name != 'pull_request'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          SHOPIFY_CLIENT_SECRET: ${{ secrets.SHOPIFY_CLIENT_SECRET }}
+          GENERATOR_API_KEY: ${{ secrets.GENERATOR_API_KEY }}
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ]; then echo "::error::No CLOUDFLARE_API_TOKEN secret."; exit 1; fi
+          CLOUDFLARE_API_TOKEN=$(printf '%s' "$CLOUDFLARE_API_TOKEN" | sed -E 's/^[[:space:]"]*(Bearer[[:space:]]+)?//; s/[[:space:]"]+$//')
+          CLOUDFLARE_ACCOUNT_ID=$(printf '%s' "$CLOUDFLARE_ACCOUNT_ID" | tr -d '[:space:]"')
+          export CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID
+          set -o pipefail
+          npx --yes wrangler@4 deploy 2>&1 | tee deploy.log
+          printf '%s' "$SHOPIFY_CLIENT_SECRET" | npx --yes wrangler@4 secret put SHOPIFY_CLIENT_SECRET >/dev/null
+          if [ -n "$GENERATOR_API_KEY" ]; then
+            printf '%s' "$(printf '%s' "$GENERATOR_API_KEY" | tr -d '[:space:]')" | npx --yes wrangler@4 secret put GENERATOR_API_KEY >/dev/null
+          else
+            echo "::warning::No GENERATOR_API_KEY secret yet: add it (the generator engine's x-api-key), then Run workflow."
+          fi
+          URL=$(grep -oE 'https://[a-z0-9.-]+\.workers\.dev' deploy.log | head -1)
+          echo "::notice::Worker URL $URL"
+          sleep 5
+          echo "::notice::Health: $(curl -fsS "$URL")"
+          echo "::notice::Unsigned POST (should be 401): $(curl -s -o /dev/null -w '%{http_code}' -X POST "$URL" -d '{}')"

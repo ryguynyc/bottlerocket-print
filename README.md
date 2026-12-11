@@ -5,3 +5,12 @@ Free private Shopify app for Bottlerocket Dry. In the Shopify admin, select prod
 - No server: the extension reads the selected products through the Admin API and draws the label sheet (layout + category colors) itself. Code: `extensions/shelf-labels/src/labels.js`.
 - Category colors live in `LABEL_COLORS` in `labels.js` (keep in sync with the theme page `templates/collection.labels.liquid`).
 - Deploys from GitHub Actions on every push to `main` (`.github/workflows/deploy.yml`) using the repo secret `SHOPIFY_SERVICE_ACCOUNT_TOKEN` (a Dev Dashboard service account token with App development permission for this app; it expires, so renew it in Shopify admin → Settings → Users → Security).
+
+## Generate content (product page → More actions)
+
+Runs the Bottlerocket Dry generator (`dry-generate`) for one product, shows a review screen (description, SEO, `brdry.*` tasting/detail fields, links, tags, photos), and saves only the ticked fields. Fields that already have content, and anything the generator flags with VERIFY/REJECT, start unticked.
+
+- Extension: `extensions/generate-content` (`src/fields.js` maps generator output to Shopify fields; `npm test` style tests in `test/`, run with `node --test extensions/generate-content/test/fields.test.mjs`).
+- Bridge: `generator/` Cloudflare Worker. It checks the Shopify session token (signed with the app's client secret) and forwards to the engine with the engine key, so the key never reaches the browser. Deployed by `.github/workflows/generator.yml`.
+- Repo secrets: `GENERATOR_API_KEY` (the engine's `x-api-key`), plus the existing `SHOPIFY_CLIENT_SECRET`, `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`.
+- The app asks for `write_products`; approve it in Shopify admin after the deploy.

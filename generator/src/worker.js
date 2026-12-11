@@ -1,0 +1,48 @@
+// Cloudflare Worker: lets the "Generate content" admin action call the Bottlerocket Dry
+// generator engine (dry-generate) without the engine key ever reaching the browser.
+// The extension sends a Shopify session token; we verify it, then forward the request
+// with the engine key kept as a Worker secret (GENERATOR_API_KEY).
+import { verifySessionToken } from "./auth.js";
+
+const CORS = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, content-type",
+  "Access-Control-Allow-Methods": "POST, GET, OPTIONS",
+  "Access-Control-Max-Age": "86400",
+};
+const json = (obj, status = 200) => Response.json(obj, { status, headers: CORS });
+
+export default {
+  async fetch(request, env) {
+    if (request.method === "OPTIONS") return new Response(null, { headers: CORS });
+    if (request.method === "GET") {
+      return json({ ok: true, service: "bottlerocket-generator", configured: Boolean(env.GENERATOR_API_KEY && env.SHOPIFY_CLIENT_SECRET) });
+    }
+    if (request.method !== "POST") return json({ status: "error", message: "Method not allowed" }, 405);
+
+    const token = (request.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
+    const auth = await verifySessionToken(token, { secret: env.SHOPIFY_CLIENT_SECRET, clientId: env.CLIENT_ID, shop: env.SHOP });
+    if (!auth.ok) return json({ status: "error", message: `Not authorized (${auth.reason})` }, 401);
+    if (!env.GENERATOR_API_KEY) return json({ status: "error", message: "Generator key not set up yet (GENERATOR_API_KEY)" }, 500);
+
+    let body;
+    try { body = await request.json(); } catch { return json({ status: "error", message: "Bad JSON" }, 400); }
+    // Only pass through the engine inputs we use.
+    const fwd = {};
+    for (const k of ["product_name", "product_url", "research_notes", "paygo_record"]) if (body[k]) fwd[k] = body[k];
+    if (!fwd.product_name && !fwd.product_url) return json({ status: "error", message: "Needs a product name or a brand page URL" }, 400);
+
+    try {
+      const res = await fetch(env.ENGINE_URL, {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-api-key": env.GENERATOR_API_KEY },
+        body: JSON.stringify(fwd),
+        signal: AbortSignal.timeout(150_000),
+      });
+      const text = await res.text();
+      return new Response(text, { status: res.status, headers: { ...CORS, "content-type": "application/json" } });
+    } catch (e) {
+      return json({ status: "error", message: `Generator didn't answer: ${String(e).slice(0, 200)}` }, 502);
+    }
+  },
+};

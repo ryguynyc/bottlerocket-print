@@ -1,0 +1,10 @@
+api_version = "2026-07"
+
+[[extensions]]
+name = "Generate content"
+handle = "generate-content"
+type = "ui_extension"
+
+[[extensions.targeting]]
+module = "./src/GenerateAction.jsx"
+target = "admin.product-details.action.render"

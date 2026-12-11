@@ -2,6 +2,7 @@ import '@shopify/ui-extensions/preact';
 import {render} from 'preact';
 import {useEffect, useRef, useState} from 'preact/hooks';
 import {GENERATOR_URL} from './config.js';
+import {canStraighten, straightenToSquare} from './straighten.js';
 import {buildFields, buildSave, imageChoices, SAVE_MUTATION, TAGS_MUTATION, REORDER_MUTATION, DETACH_MEDIA_MUTATION} from './fields.js';
 
 export default async () => {
@@ -143,11 +144,40 @@ function Extension() {
     const key = `${kind}|${src}`;
     if (!prepared.current[key]) {
       const alt = `${t} – ${kind === 'product' ? 'bottle photo' : 'back label'}`;
-      prepared.current[key] = images_call({src, kind, alt})
+      prepared.current[key] = (kind === 'product' ? cleanProduct(src, alt) : images_call({src, kind, alt}))
         .then((r) => { setCleaned((c) => ({...c, [key]: r})); return r; })
         .catch((e) => { delete prepared.current[key]; setCleaned((c) => ({...c, [key]: {error: String(e.message || e)}})); throw e; });
     }
     return prepared.current[key];
+  }
+
+  // Cut out on Replicate, straighten + centre on white here (Shopify's CDN can't rotate), store it, then crop the label.
+  async function cleanProduct(src, alt) {
+    if (!canStraighten()) return images_call({src, kind: 'product', alt});
+    try {
+      const c = await images_call({src, kind: 'cutout', alt});
+      const st = await straightenToSquare(c.url);
+      if (!st) return images_call({src, kind: 'product', alt});
+      const up = await upload(st.blob, alt);
+      const l = await images_call({src: up.url, kind: 'label'});
+      const notes = [...(c.notes || []), ...(l.notes || [])];
+      if (st.rotated) notes.unshift(`Straightened by ${Math.abs(st.rotated)}°.`);
+      return {src, cutout: c.cutout, square: up.url, label: l.label, rotated: st.rotated, notes};
+    } catch (e) {
+      const r = await images_call({src, kind: 'product', alt});
+      return {...r, notes: [`Couldn't straighten it (${String(e.message || e)}), so it's squared as is.`, ...(r.notes || [])]};
+    }
+  }
+
+  async function upload(blob, alt) {
+    const res = await fetch(GENERATOR_URL.replace(/\/+$/, '') + '/upload?alt=' + encodeURIComponent(alt || ''), {
+      method: 'POST',
+      headers: {'content-type': blob.type || 'image/jpeg', authorization: `Bearer ${await auth.idToken()}`},
+      body: blob,
+    });
+    const j = await res.json().catch(() => ({status: 'error', message: `Upload answered ${res.status}`}));
+    if (j.status !== 'success') throw new Error(j.message || 'Upload failed');
+    return j;
   }
 
   useEffect(() => {
@@ -223,7 +253,7 @@ function Extension() {
     return (
       <s-stack key={kind + part} direction="block" gap="small-200">
         {r?.[part] ? <s-image src={r[part]} alt={label} aspectRatio="1" objectFit="contain" borderRadius="base"></s-image> : null}
-        <s-text color="subdued">{label}{!r ? ': cleaning…' : r.error ? `: failed (${r.error})` : ''}</s-text>
+        <s-text color="subdued">{label}{!r ? ': cleaning…' : r.error ? `: failed (${r.error})` : part === 'square' && r.rotated ? ` (straightened ${Math.abs(r.rotated)}°)` : ''}</s-text>
       </s-stack>
     );
   };

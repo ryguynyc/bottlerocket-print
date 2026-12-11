@@ -3,7 +3,7 @@
 // The extension sends a Shopify session token; we verify it, then forward the request
 // with the engine key kept as a Worker secret (GENERATOR_API_KEY).
 import { verifySessionToken } from "./auth.js";
-import { processImage } from "./images.js";
+import { processImage, uploadImage } from "./images.js";
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -25,10 +25,20 @@ export default {
     const auth = await verifySessionToken(token, { secret: env.SHOPIFY_CLIENT_SECRET, clientId: env.CLIENT_ID, shop: env.SHOP });
     if (!auth.ok) return json({ status: "error", message: `Not authorized (${auth.reason})` }, 401);
     const path = new URL(request.url).pathname.replace(/\/+$/, "");
+    if (path === "/upload") {
+      const size = Number(request.headers.get("content-length") || 0);
+      if (size > 15_000_000) return json({ status: "error", message: "Image too big" }, 413);
+      try {
+        const alt = new URL(request.url).searchParams.get("alt") || "";
+        return json({ status: "success", ...(await uploadImage(env, await request.arrayBuffer(), { contentType: request.headers.get("content-type") || "image/jpeg", size, alt })) });
+      } catch (e) {
+        return json({ status: "error", message: String(e.message || e).slice(0, 300) }, 502);
+      }
+    }
     if (path === "/images") {
       let b;
       try { b = await request.json(); } catch { return json({ status: "error", message: "Bad JSON" }, 400); }
-      if (!["product", "back", "check"].includes(b.kind)) return json({ status: "error", message: "kind must be product, back or check" }, 400);
+      if (!["product", "back", "check", "cutout", "label"].includes(b.kind)) return json({ status: "error", message: "kind must be product, back, check, cutout or label" }, 400);
       try {
         return json({ status: "success", ...(await processImage(env, b)) });
       } catch (e) {

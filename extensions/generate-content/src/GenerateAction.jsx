@@ -2,7 +2,7 @@ import '@shopify/ui-extensions/preact';
 import {render} from 'preact';
 import {useEffect, useState} from 'preact/hooks';
 import {GENERATOR_URL} from './config.js';
-import {buildFields, buildSave, imageChoices, SAVE_MUTATION, TAGS_MUTATION, REORDER_MUTATION} from './fields.js';
+import {buildFields, buildSave, imageChoices, SAVE_MUTATION, TAGS_MUTATION, REORDER_MUTATION, DELETE_MEDIA_MUTATION} from './fields.js';
 
 export default async () => {
   render(<Extension />, document.body);
@@ -14,7 +14,7 @@ const PRODUCT_QUERY = `query P($id: ID!) {
     seo { title description }
     metafields(first: 50, namespace: "brdry") { nodes { key value } }
     variants(first: 1) { nodes { barcode sku } }
-    media(first: 10) { nodes { ... on MediaImage { image { url } } } }
+    media(first: 20) { nodes { id alt ... on MediaImage { image { url } } } }
   }
 }`;
 
@@ -39,6 +39,7 @@ function Extension() {
   const [slots, setSlots] = useState({product: '', back: ''});
   const [backHints, setBackHints] = useState({});
   const [photoNote, setPhotoNote] = useState('');
+  const [replacePhotos, setReplacePhotos] = useState(true);
   const [saved, setSaved] = useState(0);
 
   useEffect(() => {
@@ -78,7 +79,7 @@ function Extension() {
       if (json.status !== 'success') throw new Error(json.message || `Generator answered ${res.status}`);
       setResult(json);
       setFields(buildFields(product, json));
-      const existing = (product?.media?.nodes || []).map((m) => m?.image?.url).filter(Boolean);
+      const existing = (product?.media?.nodes || []).filter((m) => !/origin map/i.test(m?.alt || '')).map((m) => m?.image?.url).filter(Boolean);
       const found = imageChoices(json);
       const all = [...new Set([...existing, ...found])].slice(0, 10);
       setImages(all);
@@ -121,17 +122,18 @@ function Extension() {
   }
 
   async function cleanPhotos() {
-    const alt = product?.title || '';
+    const t = product?.title || '';
     const token = await auth.idToken();
     const [p, b] = await Promise.all([
-      slots.product ? images_call({src: slots.product, kind: 'product', alt}, token) : null,
-      slots.back ? images_call({src: slots.back, kind: 'back', alt: `${alt} back label`}, token) : null,
+      slots.product ? images_call({src: slots.product, kind: 'product', alt: `${t} – bottle photo`}, token) : null,
+      slots.back ? images_call({src: slots.back, kind: 'back', alt: `${t} – back label`}, token) : null,
     ]);
     const urls = [];
     const notes = [];
-    if (p) { urls.push(p.square, p.label); notes.push(...(p.notes || [])); }
-    if (b) { urls.push(b.square); notes.push(...(b.notes || [])); }
-    return {urls: urls.filter(Boolean), notes};
+    // Same alt text as the migrated photos: the theme uses it for the thumbnail captions.
+    if (p) { urls.push({src: p.square, alt: `${t} – bottle photo`}, {src: p.label, alt: `${t} – front label`}); notes.push(...(p.notes || [])); }
+    if (b) { urls.push({src: b.square, alt: `${t} – back label`}); notes.push(...(b.notes || [])); }
+    return {urls: urls.filter((u) => u.src), notes};
   }
 
   async function save() {
@@ -144,7 +146,7 @@ function Extension() {
         photos = await cleanPhotos();
         setPhotoNote(photos.notes.join(' · '));
       }
-      const {save: vars, tags} = buildSave(productId, fields, photos.urls, product?.title || '');
+      const {save: vars, tags} = buildSave(productId, fields, photos.urls, product?.title || '', product?.metafields || {});
       const n = fields.filter((f) => f.checked).length + photos.urls.length;
       const d = await admin(SAVE_MUTATION, vars);
       const errs = d.productUpdate.userErrors;
@@ -152,6 +154,12 @@ function Extension() {
       if (tags.length) {
         const t = await admin(TAGS_MUTATION, {id: productId, tags});
         if (t.tagsAdd.userErrors.length) throw new Error(t.tagsAdd.userErrors.map((e) => e.message).join('; '));
+      }
+      if (photos.urls.length && replacePhotos) {
+        // Remove the old photos these replace (by their role in the alt text); the origin map stays.
+        const roles = [...(slots.product ? ['bottle photo', 'front label'] : []), ...(slots.back ? ['back label'] : [])];
+        const old = (product?.media?.nodes || []).filter((m) => m?.id && roles.some((r) => (m.alt || '').toLowerCase().includes(r))).map((m) => m.id);
+        if (old.length) await admin(DELETE_MEDIA_MUTATION, {productId, mediaIds: old}).catch(() => null);
       }
       if (photos.urls.length) {
         // Put the new photos first: product shot, front label, back label.
@@ -224,7 +232,7 @@ function Extension() {
                     ? <s-text-area label="New" labelAccessibilityVisibility="exclusive" rows={f.kind === 'description' ? 6 : 3} value={f.value} onInput={(e) => setValue(f.id, e.currentTarget.value)}></s-text-area>
                     : (f.kind === 'metafield' && !f.type.startsWith('list'))
                       ? <s-text-field label="New" labelAccessibilityVisibility="exclusive" value={f.value} onInput={(e) => setValue(f.id, e.currentTarget.value)}></s-text-field>
-                      : <s-text>{f.value}</s-text>}
+                      : f.kind === 'compose' ? null : <s-text>{f.value}</s-text>}
                   {f.current && <s-text color="subdued">Current: {String(f.current).slice(0, 300)}</s-text>}
                   {f.note && <s-text tone={f.flagged ? 'warning' : 'neutral'} color={f.flagged ? undefined : 'subdued'}>{f.flagged ? '⚠ ' : ''}{f.note}</s-text>}
                 </s-stack>
@@ -247,6 +255,9 @@ function Extension() {
                     </s-stack>
                   ))}
                 </s-grid>
+                {(slots.product || slots.back) && (
+                  <s-checkbox label="Replace the current bottle, label and back photos (the origin map stays)" checked={replacePhotos} onChange={(e) => setReplacePhotos(e.currentTarget.checked)}></s-checkbox>
+                )}
                 {photoNote && <s-text color="subdued">{photoNote}</s-text>}
               </s-stack>
             )}

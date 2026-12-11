@@ -43,12 +43,19 @@ async function replicateRun(env, model, input, fetchFn = fetch) {
     versions[model] = (await mr.json())?.latest_version?.id;
     if (!versions[model]) throw new Error(`Replicate model ${model}: no version`);
   }
-  const r = await fetchFn("https://api.replicate.com/v1/predictions", {
-    method: "POST",
-    headers: { ...H, Prefer: "wait=50" },
-    body: JSON.stringify({ version: versions[model], input }),
-  });
-  let p = await r.json().catch(() => ({}));
+  // Accounts under $5 of credit may start 6 predictions a minute, one at a time: wait and retry on 429.
+  let r, p;
+  for (let attempt = 0; ; attempt++) {
+    r = await fetchFn("https://api.replicate.com/v1/predictions", {
+      method: "POST",
+      headers: { ...H, Prefer: "wait=50" },
+      body: JSON.stringify({ version: versions[model], input }),
+    });
+    p = await r.json().catch(() => ({}));
+    if (r.status !== 429 || attempt >= 5) break;
+    const after = Number(p.retry_after || r.headers?.get?.("retry-after")) || 10;
+    await sleep(Math.min(Math.max(after, 2), 20) * 1000);
+  }
   if (!r.ok) throw new Error(`Replicate ${model}: ${r.status} ${String(p.detail || p.title || "").slice(0, 160)}`);
   // Community models can cold-start for a minute or two: keep checking (about 2 more minutes).
   for (let i = 0; i < 15 && p.status && !["succeeded", "failed", "canceled"].includes(p.status) && p.urls?.get; i++) {

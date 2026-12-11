@@ -151,7 +151,7 @@ function Extension() {
       const {save: vars, tags} = buildSave(productId, fields, photos.urls, product?.title || '', product?.metafields || {});
       const n = fields.filter((f) => f.checked).length + photos.urls.length;
       const d = await admin(SAVE_MUTATION, vars);
-      const errs = d.productUpdate.userErrors;
+      const errs = d.productUpdate?.userErrors || [];
       if (errs.length) throw new Error(errs.map((e) => `${(e.field || []).join('.')}: ${e.message}`).join('; '));
       if (tags.length) {
         const t = await admin(TAGS_MUTATION, {id: productId, tags});

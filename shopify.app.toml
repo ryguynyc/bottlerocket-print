@@ -1,5 +1,6 @@
 # Bottlerocket Print: extension-only app. Adds "Shelf labels" to the Print menu
 # when products are selected in the Shopify admin Products list.
+# write_products: "Generate content" saves generated fields to the product.
 # write_shipping: registers the Bottlerocket Delivery rate service (see delivery/).
 client_id = "880568b87da2bef745603ad19896d3ad"
 name = "Bottlerocket Print"
@@ -11,7 +12,7 @@ embedded = true
 api_version = "2026-07"
 
 [access_scopes]
-scopes = "read_products,write_shipping"
+scopes = "read_products,write_products,write_shipping"
 
 [auth]
 redirect_urls = [ "https://shopify.dev/apps/default-app-home/api/auth" ]

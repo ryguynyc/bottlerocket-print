@@ -1,0 +1,8 @@
+name = "bottlerocket-generator"
+main = "src/worker.js"
+compatibility_date = "2026-12-01"
+
+[vars]
+SHOP = "ethc-tyw77f-bp.myshopify.com"
+CLIENT_ID = "880568b87da2bef745603ad19896d3ad"
+ENGINE_URL = "https://hhaxyyrxnqqepqosxgto.supabase.co/functions/v1/dry-generate"

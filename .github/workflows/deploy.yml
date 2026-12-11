@@ -17,6 +17,21 @@ jobs:
         run: |
           if [ -z "$T" ]; then echo "::error::Add the repo secret SHOPIFY_SERVICE_ACCOUNT_TOKEN (Settings > Secrets and variables > Actions), then click Run workflow."; exit 1; fi
       - run: npm ci
+      - name: Point "Generate content" at the generator bridge
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          OVERRIDE: ${{ vars.GENERATOR_URL }}
+        run: |
+          if [ -n "$OVERRIDE" ]; then echo "export const GENERATOR_URL = '$OVERRIDE';" > extensions/generate-content/src/config.js; echo "::notice::Generate content -> $OVERRIDE"; exit 0; fi
+          if [ -z "$CLOUDFLARE_API_TOKEN" ]; then echo "::warning::No Cloudflare secrets: Generate content will say it isn't set up."; exit 0; fi
+          T=$(printf '%s' "$CLOUDFLARE_API_TOKEN" | sed -E 's/^[[:space:]"]*(Bearer[[:space:]]+)?//; s/[[:space:]"]+$//')
+          A=$(printf '%s' "$CLOUDFLARE_ACCOUNT_ID" | tr -d '[:space:]"')
+          SUB=$(curl -fsS -H "Authorization: Bearer $T" "https://api.cloudflare.com/client/v4/accounts/$A/workers/subdomain" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>console.log(JSON.parse(s).result?.subdomain||""))')
+          if [ -z "$SUB" ]; then echo "::warning::Could not read the workers.dev subdomain."; exit 0; fi
+          URL="https://bottlerocket-generator.$SUB.workers.dev"
+          echo "export const GENERATOR_URL = '$URL';" > extensions/generate-content/src/config.js
+          echo "::notice::Generate content -> $URL"
       - name: Deploy
         env:
           SHOPIFY_SERVICE_ACCOUNT_TOKEN: ${{ secrets.SHOPIFY_SERVICE_ACCOUNT_TOKEN }}

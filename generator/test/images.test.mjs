@@ -71,3 +71,23 @@ test("processImage end to end with fake Replicate + Shopify", async () => {
   assert.match(res.label, /crop_left=40&crop_top=740&crop_width=520/);
   assert.ok(calls.length < 50, "stays under the Worker subrequest limit");
 });
+
+test("Replicate 429 throttle: waits and retries instead of failing", async () => {
+  let posts = 0;
+  const real = globalThis.setTimeout;
+  globalThis.setTimeout = (fn) => real(fn, 0);
+  try {
+    const fake = async (url, init = {}) => {
+      const ok = (j, status = 200) => ({ ok: status < 400, status, json: async () => j, headers: { get: () => null } });
+      if (url.includes("/v1/models/")) return ok({ latest_version: { id: "v9" } });
+      if (url.endsWith("/v1/predictions")) {
+        posts++;
+        return posts < 3 ? ok({ detail: "Request was throttled.", retry_after: 1 }, 429) : ok({ status: "succeeded", output: { text: "Nutrition Facts Calories 70" } });
+      }
+      throw new Error("unexpected " + url);
+    };
+    const res = await processImage({ REPLICATE_API_TOKEN: "r" }, { src: "https://x/back.jpg", kind: "check" }, fake);
+    assert.equal(res.back, true);
+    assert.equal(posts, 3);
+  } finally { globalThis.setTimeout = real; }
+});

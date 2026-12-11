@@ -98,12 +98,14 @@ function Extension() {
   async function findBackLabel(list) {
     const token = await auth.idToken();
     const hints = {};
-    await Promise.all(list.slice(0, 6).map(async (src) => {
+    // One at a time (Replicate allows one prediction at a time on small accounts); stop at the first back label.
+    for (const src of list.slice(0, 4)) {
       try {
         const r = await images_call({src, kind: 'check'}, token);
         hints[src] = Boolean(r.back);
+        if (hints[src]) break;
       } catch (e) { hints.__error = String(e.message || e); }
-    }));
+    }
     setBackHints(hints);
     if (hints.__error && !list.some((u) => hints[u])) setPhotoNote(`Couldn't read the photos to find a back label (${hints.__error}). Pick it yourself if there is one.`);
     const back = list.find((u) => hints[u]);

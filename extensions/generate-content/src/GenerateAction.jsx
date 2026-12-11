@@ -2,7 +2,7 @@ import '@shopify/ui-extensions/preact';
 import {render} from 'preact';
 import {useEffect, useState} from 'preact/hooks';
 import {GENERATOR_URL} from './config.js';
-import {buildFields, buildSave, imageChoices, SAVE_MUTATION, TAGS_MUTATION} from './fields.js';
+import {buildFields, buildSave, imageChoices, SAVE_MUTATION, TAGS_MUTATION, REORDER_MUTATION} from './fields.js';
 
 export default async () => {
   render(<Extension />, document.body);
@@ -14,6 +14,7 @@ const PRODUCT_QUERY = `query P($id: ID!) {
     seo { title description }
     metafields(first: 50, namespace: "brdry") { nodes { key value } }
     variants(first: 1) { nodes { barcode sku } }
+    media(first: 10) { nodes { ... on MediaImage { image { url } } } }
   }
 }`;
 
@@ -35,7 +36,9 @@ function Extension() {
   const [result, setResult] = useState(null);
   const [fields, setFields] = useState([]);
   const [images, setImages] = useState([]);
-  const [pickedImages, setPickedImages] = useState([]);
+  const [slots, setSlots] = useState({product: '', back: ''});
+  const [backHints, setBackHints] = useState({});
+  const [photoNote, setPhotoNote] = useState('');
   const [saved, setSaved] = useState(0);
 
   useEffect(() => {
@@ -75,27 +78,86 @@ function Extension() {
       if (json.status !== 'success') throw new Error(json.message || `Generator answered ${res.status}`);
       setResult(json);
       setFields(buildFields(product, json));
-      setImages(imageChoices(json));
-      setPickedImages([]);
+      const existing = (product?.media?.nodes || []).map((m) => m?.image?.url).filter(Boolean);
+      const found = imageChoices(json);
+      const all = [...new Set([...existing, ...found])].slice(0, 10);
+      setImages(all);
+      setSlots({product: found[0] || existing[0] || '', back: ''});
+      setBackHints({});
+      setPhotoNote('');
       setStep('review');
+      findBackLabel(all);
     } catch (e) {
       setError(String(e.message || e));
       setStep('form');
     }
   }
 
+  // Reads the text on each photo and suggests the first one that looks like a back label.
+  async function findBackLabel(list) {
+    const token = await auth.idToken();
+    const hints = {};
+    await Promise.all(list.slice(0, 6).map(async (src) => {
+      try {
+        const r = await images_call({src, kind: 'check'}, token);
+        hints[src] = Boolean(r.back);
+      } catch { /* suggestion only */ }
+    }));
+    setBackHints(hints);
+    const back = list.find((u) => hints[u]);
+    if (back) setSlots((sl) => (sl.back || sl.product === back ? sl : {...sl, back}));
+  }
+
+  async function images_call(body, token) {
+    const res = await fetch(GENERATOR_URL.replace(/\/+$/, '') + '/images', {
+      method: 'POST',
+      headers: {'content-type': 'application/json', authorization: `Bearer ${token || await auth.idToken()}`},
+      body: JSON.stringify(body),
+    });
+    const j = await res.json().catch(() => ({status: 'error', message: `Photo cleanup answered ${res.status}`}));
+    if (j.status !== 'success') throw new Error(j.message || 'Photo cleanup failed');
+    return j;
+  }
+
+  async function cleanPhotos() {
+    const alt = product?.title || '';
+    const token = await auth.idToken();
+    const [p, b] = await Promise.all([
+      slots.product ? images_call({src: slots.product, kind: 'product', alt}, token) : null,
+      slots.back ? images_call({src: slots.back, kind: 'back', alt: `${alt} back label`}, token) : null,
+    ]);
+    const urls = [];
+    const notes = [];
+    if (p) { urls.push(p.square, p.label); notes.push(...(p.notes || [])); }
+    if (b) { urls.push(b.square); notes.push(...(b.notes || [])); }
+    return {urls: urls.filter(Boolean), notes};
+  }
+
   async function save() {
     setError('');
     setStep('saving');
     try {
-      const {save: vars, tags} = buildSave(productId, fields, pickedImages, product?.title || '');
-      const n = fields.filter((f) => f.checked).length + pickedImages.length;
+      let photos = {urls: [], notes: []};
+      if (slots.product || slots.back) {
+        setPhotoNote('Cleaning photos (background removal, square on white, label close-up)…');
+        photos = await cleanPhotos();
+        setPhotoNote(photos.notes.join(' · '));
+      }
+      const {save: vars, tags} = buildSave(productId, fields, photos.urls, product?.title || '');
+      const n = fields.filter((f) => f.checked).length + photos.urls.length;
       const d = await admin(SAVE_MUTATION, vars);
       const errs = d.productUpdate.userErrors;
       if (errs.length) throw new Error(errs.map((e) => `${(e.field || []).join('.')}: ${e.message}`).join('; '));
       if (tags.length) {
         const t = await admin(TAGS_MUTATION, {id: productId, tags});
         if (t.tagsAdd.userErrors.length) throw new Error(t.tagsAdd.userErrors.map((e) => e.message).join('; '));
+      }
+      if (photos.urls.length) {
+        // Put the new photos first: product shot, front label, back label.
+        const ids = (d.productUpdate.product?.media?.nodes || []).map((m) => m.id).slice(-photos.urls.length);
+        if (ids.length) {
+          await admin(REORDER_MUTATION, {id: productId, moves: ids.map((id, i) => ({id, newPosition: String(i)}))}).catch(() => null);
+        }
       }
       setSaved(n);
       setStep('done');
@@ -107,8 +169,13 @@ function Extension() {
 
   const toggle = (id, checked) => setFields(fields.map((f) => (f.id === id ? {...f, checked} : f)));
   const setValue = (id, value) => setFields(fields.map((f) => (f.id === id ? {...f, value, raw: f.kind === 'metafield' && !f.type.startsWith('list') ? value : f.raw} : f)));
-  const toggleImage = (src, on) => setPickedImages(on ? [...pickedImages, src] : pickedImages.filter((s) => s !== src));
-  const tickedCount = fields.filter((f) => f.checked).length + pickedImages.length;
+  const setSlot = (src, use) => setSlots((sl) => {
+    const next = {product: sl.product === src ? '' : sl.product, back: sl.back === src ? '' : sl.back};
+    if (use) next[use] = src;
+    return next;
+  });
+  const photoCount = (slots.product ? 2 : 0) + (slots.back ? 1 : 0);
+  const tickedCount = fields.filter((f) => f.checked).length + photoCount;
   const warnings = result ? Object.entries(result.gates || {}).filter(([, v]) => /VERIFY|REJECT/i.test(String(v))) : [];
 
   let primary = null;
@@ -164,15 +231,22 @@ function Extension() {
             ))}
             {images.length > 0 && (
               <s-stack direction="block" gap="small">
-                <s-heading>Photos found (tick to add to the product)</s-heading>
+                <s-heading>Photos</s-heading>
+                <s-text color="subdued">Pick the bottle photo and, if there is one, the back label. On Save they're cut out, squared on white, and a front-label close-up is made from the bottle photo. New photos go first, in the order product, label, back.</s-text>
                 <s-grid gridTemplateColumns="repeat(3, 1fr)" gap="small">
                   {images.map((src) => (
                     <s-stack key={src} direction="block" gap="small-200">
                       <s-image src={src} alt="" aspectRatio="1" objectFit="contain" borderRadius="base"></s-image>
-                      <s-checkbox label="Add" checked={pickedImages.includes(src)} onChange={(e) => toggleImage(src, e.currentTarget.checked)}></s-checkbox>
+                      <s-select label="Use as" value={slots.product === src ? 'product' : slots.back === src ? 'back' : ''} onChange={(e) => setSlot(src, e.currentTarget.value)}>
+                        <s-option value="">Don't use</s-option>
+                        <s-option value="product">Product shot</s-option>
+                        <s-option value="back">Back label</s-option>
+                      </s-select>
+                      {backHints[src] && <s-text color="subdued">Looks like a back label</s-text>}
                     </s-stack>
                   ))}
                 </s-grid>
+                {photoNote && <s-text color="subdued">{photoNote}</s-text>}
               </s-stack>
             )}
           </s-stack>

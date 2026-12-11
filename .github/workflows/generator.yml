@@ -22,6 +22,7 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           SHOPIFY_CLIENT_SECRET: ${{ secrets.SHOPIFY_CLIENT_SECRET }}
           GENERATOR_API_KEY: ${{ secrets.GENERATOR_API_KEY }}
+          REPLICATE_API_TOKEN: ${{ secrets.REPLICATE_API_TOKEN }}
         run: |
           if [ -z "$CLOUDFLARE_API_TOKEN" ]; then echo "::error::No CLOUDFLARE_API_TOKEN secret."; exit 1; fi
           CLOUDFLARE_API_TOKEN=$(printf '%s' "$CLOUDFLARE_API_TOKEN" | sed -E 's/^[[:space:]"]*(Bearer[[:space:]]+)?//; s/[[:space:]"]+$//')
@@ -34,6 +35,11 @@ jobs:
             printf '%s' "$(printf '%s' "$GENERATOR_API_KEY" | tr -d '[:space:]')" | npx --yes wrangler@4 secret put GENERATOR_API_KEY >/dev/null
           else
             echo "::warning::No GENERATOR_API_KEY secret yet: add it (the generator engine's x-api-key), then Run workflow."
+          fi
+          if [ -n "$REPLICATE_API_TOKEN" ]; then
+            printf '%s' "$(printf '%s' "$REPLICATE_API_TOKEN" | tr -d '[:space:]')" | npx --yes wrangler@4 secret put REPLICATE_API_TOKEN >/dev/null
+          else
+            echo "::warning::No REPLICATE_API_TOKEN secret yet: photo cleanup stays off until it's added."
           fi
           URL=$(grep -oE 'https://[a-z0-9.-]+\.workers\.dev' deploy.log | head -1)
           echo "::notice::Worker URL $URL"

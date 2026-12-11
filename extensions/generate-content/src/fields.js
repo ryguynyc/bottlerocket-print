@@ -191,7 +191,7 @@ export function imageChoices(result) {
 }
 
 export const SAVE_MUTATION = `mutation Save($product: ProductUpdateInput!, $media: [CreateMediaInput!]) {
-  productUpdate(product: $product, media: $media) { product { id media(last: 10) { nodes { id } } } userErrors { field message } }
+  productUpdate(product: $product, media: $media) { product { id media(first: 50) { nodes { id } } } userErrors { field message } }
 }`;
 export const DELETE_MEDIA_MUTATION = `mutation Del($productId: ID!, $mediaIds: [ID!]!) {
   productDeleteMedia(productId: $productId, mediaIds: $mediaIds) { deletedMediaIds mediaUserErrors { field message } }

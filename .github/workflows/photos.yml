@@ -12,7 +12,7 @@ on:
   schedule:
     - cron: "17 * * * *"   # hourly: new products into the review queue
     - cron: "41 9 * * 1"   # Mondays: tag off-standard products "Needs photos"
-concurrency: { group: photos, cancel-in-progress: false }
+concurrency: { group: "photos-${{ github.event_name }}", cancel-in-progress: false }
 jobs:
   run:
     runs-on: ubuntu-latest

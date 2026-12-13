@@ -319,6 +319,7 @@ function Extension() {
         {(step === 'review' || step === 'saving') && (
           <s-stack direction="block" gap="base">
             {result?.discovered_url && <s-text color="subdued">Source page: {result.discovered_url}</s-text>}
+            {result && <s-text color="subdued">ABV check: {result.data?.product_abv_proof ? `${result.data.product_abv_proof}. ${result.field_notes?.abv_class || ""}` : (result.gates?.abv_class || "no figure from the maker, so no ABV is saved")}{product?.metafields?.abv && product.metafields.abv === result.data?.product_abv_proof ? " (same as the product already has)" : ""}</s-text>}
             {warnings.length > 0 && (
               <s-banner tone="warning" heading="Check these before saving">
                 {warnings.map(([g, v]) => <s-paragraph key={g}>{g}: {String(v)}</s-paragraph>)}

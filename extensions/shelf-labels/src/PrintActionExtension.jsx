@@ -48,6 +48,7 @@ function Extension() {
   const [state, setState] = useState({loading: true, error: null, rows: [], base: ''});
   const [copies, setCopies] = useState(1);
   const [showOut, setShowOut] = useState(true);
+  const [kind, setKind] = useState('labels'); // 'labels' (3" x 13/16" shelf labels) or 'cards' (5x8 product cards)
 
   useEffect(() => {
     (async () => {
@@ -81,13 +82,27 @@ function Extension() {
   }
   const pages = Math.ceil(labelCount / 16);
   // Shopify-only route: the store's own label page, opened in a new tab with these products selected.
+  const numIds = ids.map((g) => String(g).split('/').pop()).join(',');
+  const cardsLink = state.base ? String(state.base).replace(/\/+$/, '') + '/collections/all?view=cards&ids=' + numIds : null;
   const storeLink = state.base
     ? String(state.base).replace(/\/+$/, '') + '/collections/all?view=labels&ids=' + ids.map((g) => String(g).split('/').pop()).join(',')
     : null;
 
   return (
-    <s-admin-print-action src={src}>
+    <s-admin-print-action src={kind === 'cards' ? null : src}>
       <s-stack direction="block" gap="base">
+        <s-select label="What to print" value={kind} onChange={(e) => setKind(e.currentTarget.value)}>
+          <s-option value="labels">Shelf labels (3" × 13/16", 16 per letter page)</s-option>
+          <s-option value="cards">Product cards (5" × 8", one per card)</s-option>
+        </s-select>
+        {kind === 'cards' && (
+          <s-stack direction="block" gap="base">
+            <s-text type="strong">{ids.length} product card{ids.length === 1 ? '' : 's'} · 5" × 8" portrait</s-text>
+            {cardsLink && <s-button variant="primary" href={cardsLink} target="_blank">Open cards in a new tab</s-button>}
+            <s-text color="subdued">Click Print on that page. Paper size 5 × 8 in (card stock in Tray 1), scale 100%, margins None, Background graphics on.</s-text>
+          </s-stack>
+        )}
+        {kind === 'labels' && (<s-stack direction="block" gap="base">
         {state.loading && <s-text>Loading {ids.length} products…</s-text>}
         {state.error && <s-banner tone="critical" heading="Couldn't load the products">{state.error}</s-banner>}
         {!state.loading && !state.error && (
@@ -111,6 +126,7 @@ function Extension() {
           onChange={(e) => setShowOut(e.currentTarget.checked)}
         ></s-checkbox>
         <s-text color="subdued">Print at 100% (actual size) with margins set to None. Cut on the dashed lines.</s-text>
+        </s-stack>)}
       </s-stack>
     </s-admin-print-action>
   );

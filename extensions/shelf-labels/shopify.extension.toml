@@ -1,7 +1,7 @@
 api_version = "2026-07"
 
 [[extensions]]
-name = "Shelf labels"
+name = "Labels & cards"
 handle = "shelf-labels"
 type = "ui_extension"
 

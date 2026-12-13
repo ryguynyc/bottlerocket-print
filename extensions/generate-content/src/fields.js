@@ -230,3 +230,38 @@ export function buildSave(productId, fields, images = [], alt = '', currentMetaf
     : { originalSource: im.src, mediaContentType: 'IMAGE', alt: im.alt || alt }));
   return { save: { product, media: media.length ? media : null }, tags };
 }
+
+const STOP = new Set(['the', 'and', 'non', 'alcoholic', 'alcohol', 'free', 'zero', 'wine', 'wines', 'beer', 'blend', 'pack', 'bottle', 'can', 'cans',
+  'product', 'products', 'shop', 'www', 'com', 'https', 'http', 'html', 'collections', 'org', 'net', 'with', 'for', 'from', 'drink', 'drinks', 'dealcoholised', 'dealcoholized']);
+
+/** Words that tell this product apart from its siblings: from the title and the brand page's URL, minus the brand itself. */
+export function productKeywords(title = '', url = '', vendor = '') {
+  const brand = new Set(String(vendor).toLowerCase().split(/[^a-z0-9]+/).filter(Boolean));
+  let path = '';
+  try { path = new URL(url).pathname; } catch { path = ''; }
+  const words = `${title} ${path}`.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').split(/[^a-z]+/);
+  return [...new Set(words.filter((w) => w.length >= 3 && !STOP.has(w) && !brand.has(w)))];
+}
+
+/** How many of the keywords a photo's label text has. */
+export function keywordHits(text = '', keywords = []) {
+  const t = String(text).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+  return keywords.filter((k) => new RegExp(`\\b${k}\\b`).test(t)).length;
+}
+
+/**
+ * Picks the product shot, front-label close-up and back label from checked photos.
+ * found: src -> {photo, score, text}. Label text that names this product (e.g. "Shiraz") beats a sibling's photo,
+ * then earlier photos win (the product's own photos and the brand page's main image come first).
+ */
+export function pickPhotos(list, found, keywords = []) {
+  const rank = (u, i) => (found[u].score || 0) + 6 * Math.min(2, keywordHits(found[u].text, keywords)) + Math.max(0, 3 - i * 0.4);
+  const scored = list.map((u, i) => ({u, i})).filter(({u}) => found[u]);
+  const best = (kind) => scored.filter(({u}) => kind(found[u].photo)).sort((a, b) => rank(b.u, b.i) - rank(a.u, a.i))[0]?.u || '';
+  const product = best((p) => p !== 'back' && p !== 'closeup');
+  // A close-up only when its text names this product, so a sibling's label isn't used.
+  const label = scored.filter(({u}) => found[u].photo === 'closeup' && keywordHits(found[u].text, keywords) > 0)
+    .sort((a, b) => rank(b.u, b.i) - rank(a.u, a.i))[0]?.u || '';
+  const back = best((p) => p === 'back');
+  return {product, label, back};
+}

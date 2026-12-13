@@ -65,3 +65,20 @@ test('compose matches the migrated layout', () => {
   assert.equal(html, '<div class="br-desc">\n<p>Filtered water</p>\n<p>United States  New York</p>\n<p>Clear, dry</p>\n<p>Vegan</p>\n<p>ABV 0.0 Sugar Content 0g Calories 10 Function Relax</p>\n<ul class="br-notes">\n<li>\n<strong>Eyes:</strong> Clear</li>\n<li>\n<strong>Nose:</strong> Yuzu</li>\n</ul>\n<h3>Product Story</h3>\n<p>A story.</p>\n<p>Contains: hemp.</p>\n</div>');
 });
 test('mapTags', () => assert.deepEqual(mapTags(['Luxury', 'Organic', 'Gift'], 'U.S.A.'), { tags: ['mood:luxurious', 'Organic', 'country:United States'], diet: ['Organic'] }));
+
+test('productKeywords + pickPhotos: the Newblood red, not its white sibling', async () => {
+  const {productKeywords, pickPhotos} = await import('../src/fields.js');
+  const kw = productKeywords('Newblood NA Red Blend', 'https://nuganestate.com.au/product/newblood-non-alcoholic-shiraz', 'Newblood');
+  assert.ok(kw.includes('shiraz') && kw.includes('red') && !kw.includes('newblood') && !kw.includes('blend'));
+  const list = ['red', 'redlabel', 'vineyard', 'rose', 'white'];
+  const found = {
+    red: {photo: 'upright', score: 13, text: 'NEWBLOOD NON ALCOHOLIC SHIRAZ'},
+    redlabel: {photo: 'closeup', score: -1, text: 'NEWBLOOD Shiraz 2022'},
+    vineyard: {photo: 'upright', score: 10.2, text: 'x'},
+    rose: {photo: 'upright', score: 13, text: 'NEWBLOOD ROSE'},
+    white: {photo: 'upright', score: 18, text: 'NEWBLOOD SAUVIGNON BLANC'},
+  };
+  assert.deepEqual(pickPhotos(list, found, kw), {product: 'red', label: 'redlabel', back: ''});
+  // No keyword match on a close-up: no front label picked.
+  assert.equal(pickPhotos(['a'], {a: {photo: 'closeup', score: -1, text: 'OTHER'}}, kw).label, '');
+});

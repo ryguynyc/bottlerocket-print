@@ -117,7 +117,7 @@ function Extension() {
       setPhotoNote(`Checking the photos for a straight-on bottle and a back label (${i + 1} of ${todo.length})…`);
       try {
         const r = await images_call({src: todo[i], kind: 'check'}); // fresh token each call: they expire after a minute
-        found[todo[i]] = {photo: r.photo || (r.back ? 'back' : 'unknown'), angle: r.angle, score: r.score ?? 0, text: r.text || ''};
+        found[todo[i]] = {photo: r.photo || (r.back ? 'back' : 'unknown'), angle: r.angle, score: r.score ?? 0, text: r.text || '', abv: r.abv || null};
         setHints({...found});
       } catch (e) { err = String(e.message || e); }
     }
@@ -128,6 +128,15 @@ function Extension() {
     const take = (cur, p) => cur || (p && !used.has(p) ? (used.add(p), p) : '');
     const chosen = {product: take(sl.product, pick.product), label: take(sl.label, pick.label), back: take(sl.back, pick.back)};
     setSlots(chosen);
+    // ABV printed on this product's own label photo (the maker's label) when the maker's page gave none.
+    const onLabel = [chosen.back, chosen.label, chosen.product].map((u) => u && found[u]?.abv).find(Boolean);
+    if (onLabel) {
+      const current = product?.metafields?.abv || '';
+      setFields((fs) => fs.some((x) => x.id === 'mf:abv') || current === onLabel.value ? fs : [...fs, {
+        id: 'mf:abv', label: 'ABV', kind: 'metafield', key: 'abv', type: 'single_line_text_field', current, value: onLabel.value, raw: onLabel.value,
+        note: `From the label photo: "${onLabel.quote.slice(0, 100)}"`, flagged: false, checked: !current,
+      }]);
+    }
     const notes = [];
     if (!pick.product) notes.push("Couldn't find a bottle photo. Pick one yourself.");
     else if (found[pick.product].photo !== 'upright') notes.push(`No straight-on bottle photo here, so the best one is picked (${found[pick.product].photo === 'tilted' ? 'it is tilted' : 'no label text to check it by'}). A retailer's page may have a straight shot: paste it as the brand page and generate again.`);

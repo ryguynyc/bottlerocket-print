@@ -153,9 +153,7 @@ export function buildFields(product, result) {
     push({
       id: `mf:${key}`, label, kind: 'metafield', key, type,
       current: mf[key] || '', value: v, raw: v,
-      note: [notes[cKey], gateFor(gates, [cKey, key]),
-        // The engine sets "<0.5%" from a "non-alcoholic" claim alone. Store rule: ABV is only what the maker states.
-        key === 'abv' && 'VERIFY: tick only if the maker states this ABV (0.0% or <0.5%) on the label or their site'].filter(Boolean).join(' · '),
+      note: [notes[cKey], gateFor(gates, [cKey, key])].filter(Boolean).join(' · '),
     });
   }
 

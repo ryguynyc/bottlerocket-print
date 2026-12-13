@@ -89,8 +89,8 @@ test('mediaMoves: a lone new front label goes after the bottle, map last', async
   assert.deepEqual(moves.map((m) => m.id), ['b', 'l', 'm']);
 });
 
-test('ABV always starts unticked with a verify note', async () => {
+test('ABV from the bridge is offered like any other field', async () => {
   const {buildFields} = await import('../src/fields.js');
-  const f = buildFields({metafields: {}, tags: []}, {data: {product_abv_proof: '<0.5%'}}).find((x) => x.id === 'mf:abv');
-  assert.ok(f && f.flagged && !f.checked && /maker states/.test(f.note));
+  const f = buildFields({metafields: {}, tags: []}, {data: {product_abv_proof: '<0.5%'}, field_notes: {abv_class: 'From the maker: "<0.5% ABV"'}}).find((x) => x.id === 'mf:abv');
+  assert.ok(f && f.checked && /From the maker/.test(f.note));
 });

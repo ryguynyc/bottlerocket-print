@@ -100,6 +100,10 @@ test("classifyPhoto: tilted, upright, close-up, back, scene", async () => {
   assert.equal(classifyPhoto({ text: "ODDBIRD", quads: flat, w: 1000, h: 2000 }).kind, "upright");
   assert.equal(classifyPhoto({ text: "ODDBIRD", quads: tilt, w: 1000, h: 2000 }).kind, "tilted");
   assert.equal(classifyPhoto({ text: "ODDBIRD", quads: [[50, 300, 950, 300, 950, 400, 50, 400]], w: 1000, h: 1000 }).kind, "closeup");
+  // A tall narrow bottle photo whose label spans most of the width is still a bottle shot.
+  assert.equal(classifyPhoto({ text: "NEWBLOOD", quads: [[80, 1200, 420, 1200, 420, 1260, 80, 1260]], w: 500, h: 1500 }).kind, "upright");
+  // A curved label reading 7° off isn't tilted.
+  assert.equal(classifyPhoto({ text: "X", quads: [[400, 1000, 600, 1025, 600, 1065, 400, 1040]], w: 1000, h: 2000 }).kind, "upright");
   assert.equal(classifyPhoto({ text: "NUTRITION FACTS Calories", quads: flat, w: 1000, h: 2000 }).kind, "back");
   assert.equal(classifyPhoto({ text: "", quads: [], w: 1000, h: 2000 }).kind, "unknown");
   const up = classifyPhoto({ text: "x", quads: flat, w: 1000, h: 2000 }).score;

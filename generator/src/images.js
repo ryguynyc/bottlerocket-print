@@ -133,8 +133,11 @@ export function classifyPhoto({ text, quads, w, h }) {
   if (!boxes.length || !w || !h) return { kind: "unknown", angle, score: 0 };
   const spanW = (Math.max(...boxes.map((b) => b.x1)) - Math.min(...boxes.map((b) => b.x0))) / w;
   const spanH = (Math.max(...boxes.map((b) => b.y1)) - Math.min(...boxes.map((b) => b.y0))) / h;
-  if (spanW > 0.45 || spanH > 0.4) return { kind: "closeup", angle, score: -1, span: spanW };
-  if (angle !== null && Math.abs(angle) > 6) return { kind: "tilted", angle, score: 1, span: spanW };
+  // A tall, narrow bottle photo has a label that spans most of its width without being a close-up.
+  const narrow = h >= 1.6 * w;
+  if (spanH > 0.4 || (spanW > 0.45 && !narrow)) return { kind: "closeup", angle, score: -1, span: spanW };
+  // Curved labels on round bottles read a few degrees off even when the bottle is straight.
+  if (angle !== null && Math.abs(angle) > 10) return { kind: "tilted", angle, score: 1, span: spanW };
   // Straight-on: a bigger label (relative to the photo) means the bottle fills the frame, not a scene shot.
   return { kind: "upright", angle, score: 10 + spanW * 10, span: spanW };
 }

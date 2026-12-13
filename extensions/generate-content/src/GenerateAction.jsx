@@ -3,7 +3,7 @@ import {render} from 'preact';
 import {useEffect, useRef, useState} from 'preact/hooks';
 import {GENERATOR_URL} from './config.js';
 import {straightenFromUrl} from './pixels.js';
-import {buildFields, buildSave, imageChoices, SAVE_MUTATION, TAGS_MUTATION, REORDER_MUTATION, DETACH_MEDIA_MUTATION} from './fields.js';
+import {buildFields, buildSave, imageChoices, pickPhotos, productKeywords, SAVE_MUTATION, TAGS_MUTATION, REORDER_MUTATION, DETACH_MEDIA_MUTATION} from './fields.js';
 
 export default async () => {
   render(<Extension />, document.body);
@@ -39,7 +39,7 @@ function Extension() {
   const [result, setResult] = useState(null);
   const [fields, setFields] = useState([]);
   const [images, setImages] = useState([]);
-  const [slots, setSlots] = useState({product: '', back: ''});
+  const [slots, setSlots] = useState({product: '', label: '', back: ''});
   const [hints, setHints] = useState({}); // src -> {photo: back|upright|tilted|closeup|unknown, angle}
   const [cleaned, setCleaned] = useState({}); // `${kind}|${src}` -> cleaned result (square, label)
   const [photoNote, setPhotoNote] = useState('');
@@ -47,6 +47,11 @@ function Extension() {
   const [saved, setSaved] = useState(0);
   // Photo cleanup started as soon as a photo is picked, so Save doesn't wait for it.
   const prepared = useRef({});
+  // The running photo check; Save waits for it so a quick Save doesn't skip the photos.
+  const checking = useRef(null);
+  const [checkingPhotos, setCheckingPhotos] = useState(false);
+  const slotsRef = useRef(slots);
+  slotsRef.current = slots;
 
   useEffect(() => {
     (async () => {
@@ -89,11 +94,11 @@ function Extension() {
       const found = imageChoices(json);
       const all = [...new Set([...existing, ...found])].slice(0, 10);
       setImages(all);
-      setSlots({product: '', back: ''});
+      setSlots({product: '', label: '', back: ''});
       setHints({});
       setPhotoNote('');
       setStep('review');
-      sortPhotos(all);
+      checking.current = sortPhotos(all, productKeywords(product?.title, url.trim() || json.discovered_url || '', product?.vendor));
     } catch (e) {
       setError(String(e.message || e));
       setStep('form');
@@ -103,7 +108,8 @@ function Extension() {
   // Reads the text on each photo and suggests the first one that looks like a back label.
   // Reads each photo (one at a time: Replicate runs one job at a time on small accounts) to find a straight-on
   // bottle shot and a back label, then picks them unless staff already chose.
-  async function sortPhotos(list) {
+  async function sortPhotos(list, keywords) {
+    setCheckingPhotos(true);
     const found = {};
     let err = '';
     const todo = list.slice(0, 8);
@@ -111,20 +117,24 @@ function Extension() {
       setPhotoNote(`Checking the photos for a straight-on bottle and a back label (${i + 1} of ${todo.length})…`);
       try {
         const r = await images_call({src: todo[i], kind: 'check'}); // fresh token each call: they expire after a minute
-        found[todo[i]] = {photo: r.photo || (r.back ? 'back' : 'unknown'), angle: r.angle, score: r.score ?? 0};
+        found[todo[i]] = {photo: r.photo || (r.back ? 'back' : 'unknown'), angle: r.angle, score: r.score ?? 0, text: r.text || ''};
         setHints({...found});
       } catch (e) { err = String(e.message || e); }
     }
-    const ranked = todo.filter((u) => found[u] && found[u].photo !== 'back' && found[u].photo !== 'closeup')
-      .sort((a, b) => found[b].score - found[a].score);
-    const best = ranked[0] || '';
-    const back = todo.find((u) => found[u]?.photo === 'back') || '';
-    setSlots((sl) => ({product: sl.product || best, back: sl.back || (back !== (sl.product || best) ? back : '')}));
+    const pick = pickPhotos(todo, found, keywords);
+    // Staff's own picks stay; empty slots get the suggestion.
+    const sl = slotsRef.current;
+    const used = new Set([sl.product, sl.label, sl.back].filter(Boolean));
+    const take = (cur, p) => cur || (p && !used.has(p) ? (used.add(p), p) : '');
+    const chosen = {product: take(sl.product, pick.product), label: take(sl.label, pick.label), back: take(sl.back, pick.back)};
+    setSlots(chosen);
     const notes = [];
-    if (!best) notes.push("Couldn't find a bottle photo. Pick one yourself.");
-    else if (found[best].photo !== 'upright') notes.push(`No straight-on bottle photo here, so the best one is picked (${found[best].photo === 'tilted' ? 'it is tilted' : 'no label text to check it by'}). A retailer's page may have a straight shot: paste it as the brand page and generate again.`);
+    if (!pick.product) notes.push("Couldn't find a bottle photo. Pick one yourself.");
+    else if (found[pick.product].photo !== 'upright') notes.push(`No straight-on bottle photo here, so the best one is picked (${found[pick.product].photo === 'tilted' ? 'it is tilted' : 'no label text to check it by'}). A retailer's page may have a straight shot: paste it as the brand page and generate again.`);
     if (err) notes.push(`Some photos couldn't be checked (${err}).`);
     setPhotoNote(notes.join(' '));
+    setCheckingPhotos(false);
+    return chosen;
   }
 
   async function images_call(body, token) {
@@ -143,8 +153,9 @@ function Extension() {
     const t = product?.title || '';
     const key = `${kind}|${src}`;
     if (!prepared.current[key]) {
-      const alt = `${t} – ${kind === 'product' ? 'bottle photo' : 'back label'}`;
-      prepared.current[key] = (kind === 'product' ? cleanProduct(src, alt) : images_call({src, kind, alt}))
+      const alt = `${t} – ${{product: 'bottle photo', label: 'front label', back: 'back label'}[kind]}`;
+      // A label close-up is cut out and squared like a back label.
+      prepared.current[key] = (kind === 'product' ? cleanProduct(src, alt) : images_call({src, kind: kind === 'label' ? 'back' : kind, alt}))
         .then((r) => { setCleaned((c) => ({...c, [key]: r})); return r; })
         .catch((e) => { delete prepared.current[key]; setCleaned((c) => ({...c, [key]: {error: String(e.message || e)}})); throw e; });
     }
@@ -181,19 +192,24 @@ function Extension() {
   useEffect(() => {
     if (step !== 'review') return;
     if (slots.product) prep('product', slots.product).catch(() => null);
+    if (slots.label) prep('label', slots.label).catch(() => null);
     if (slots.back) prep('back', slots.back).catch(() => null);
-  }, [step, slots.product, slots.back]);
+  }, [step, slots.product, slots.label, slots.back]);
 
-  async function cleanPhotos() {
+  async function cleanPhotos(sl) {
     const t = product?.title || '';
-    const [p, b] = await Promise.all([
-      slots.product ? prep('product', slots.product) : null,
-      slots.back ? prep('back', slots.back) : null,
+    const [p, l, b] = await Promise.all([
+      sl.product ? prep('product', sl.product) : null,
+      sl.label ? prep('label', sl.label) : null,
+      sl.back ? prep('back', sl.back) : null,
     ]);
     const urls = [];
     const notes = [];
     // Same alt text as the migrated photos: the theme uses it for the thumbnail captions.
-    if (p) { urls.push({src: p.square, alt: `${t} – bottle photo`}, {src: p.label, alt: `${t} – front label`}); notes.push(...(p.notes || [])); }
+    if (p) { urls.push({src: p.square, alt: `${t} – bottle photo`}); notes.push(...(p.notes || [])); }
+    // A real label close-up beats the crop from the bottle photo.
+    if (l) { urls.push({src: l.square, alt: `${t} – front label`}); notes.push(...(l.notes || [])); }
+    else if (p) urls.push({src: p.label, alt: `${t} – front label`});
     if (b) { urls.push({src: b.square, alt: `${t} – back label`}); notes.push(...(b.notes || [])); }
     return {urls: urls.filter((u) => u.src), notes};
   }
@@ -203,9 +219,14 @@ function Extension() {
     setStep('saving');
     try {
       let photos = {urls: [], notes: []};
-      if (slots.product || slots.back) {
+      let sl = slots;
+      if (checkingPhotos && checking.current) {
+        setPhotoNote('Waiting for the photo check to finish, then saving the photos it picks…');
+        sl = (await checking.current.catch(() => null)) || slots;
+      }
+      if (sl.product || sl.label || sl.back) {
         setPhotoNote('Finishing the photo cleanup (started when you picked them)…');
-        photos = await cleanPhotos();
+        photos = await cleanPhotos(sl);
         setPhotoNote(photos.notes.join(' · '));
       }
       const {save: vars, tags} = buildSave(productId, fields, photos.urls, product?.title || '', product?.metafields || {});
@@ -219,7 +240,7 @@ function Extension() {
       }
       if (photos.urls.length && replacePhotos) {
         // Remove the old photos these replace (by their role in the alt text); the origin map stays.
-        const roles = [...(slots.product ? ['bottle photo', 'front label'] : []), ...(slots.back ? ['back label'] : [])];
+        const roles = [...(sl.product ? ['bottle photo'] : []), ...(sl.product || sl.label ? ['front label'] : []), ...(sl.back ? ['back label'] : [])];
         const old = (product?.media?.nodes || []).filter((m) => m?.id && roles.some((r) => (m.alt || '').toLowerCase().includes(r))).map((m) => m.id);
         if (old.length) await admin(DETACH_MEDIA_MUTATION, {files: old.map((id) => ({id, referencesToRemove: [productId]}))}).catch(() => null);
       }
@@ -241,7 +262,7 @@ function Extension() {
   const toggle = (id, checked) => setFields(fields.map((f) => (f.id === id ? {...f, checked} : f)));
   const setValue = (id, value) => setFields(fields.map((f) => (f.id === id ? {...f, value, raw: f.kind === 'metafield' && !f.type.startsWith('list') ? value : f.raw} : f)));
   const setSlot = (src, use) => setSlots((sl) => {
-    const next = {product: sl.product === src ? '' : sl.product, back: sl.back === src ? '' : sl.back};
+    const next = {product: sl.product === src ? '' : sl.product, label: sl.label === src ? '' : sl.label, back: sl.back === src ? '' : sl.back};
     if (use) next[use] = src;
     return next;
   });
@@ -256,7 +277,7 @@ function Extension() {
       </s-stack>
     );
   };
-  const photoCount = (slots.product ? 2 : 0) + (slots.back ? 1 : 0);
+  const photoCount = (slots.product ? 2 : slots.label ? 1 : 0) + (slots.back ? 1 : 0);
   const tickedCount = fields.filter((f) => f.checked).length + photoCount;
   const warnings = result ? Object.entries(result.gates || {}).filter(([, v]) => /VERIFY|REJECT/i.test(String(v))) : [];
 
@@ -264,7 +285,7 @@ function Extension() {
   if (step === 'form') primary = <s-button slot="primary-action" variant="primary" disabled={!name.trim()} onClick={generate}>Generate</s-button>;
   if (step === 'generating') primary = <s-button slot="primary-action" variant="primary" loading>Generating…</s-button>;
   if (step === 'review' || step === 'saving') {
-    primary = <s-button slot="primary-action" variant="primary" loading={step === 'saving'} disabled={!tickedCount} onClick={save}>Save {tickedCount} to product</s-button>;
+    primary = <s-button slot="primary-action" variant="primary" loading={step === 'saving'} disabled={!tickedCount && !checkingPhotos} onClick={save}>{checkingPhotos && !photoCount ? 'Save (photos still being checked)' : `Save ${tickedCount} to product`}</s-button>;
   }
   if (step === 'done') primary = <s-button slot="primary-action" variant="primary" onClick={close}>Done</s-button>;
 
@@ -314,31 +335,32 @@ function Extension() {
             {images.length > 0 && (
               <s-stack direction="block" gap="small">
                 <s-heading>Photos</s-heading>
-                <s-text color="subdued">The straight-on bottle photo and the back label are picked for you; change them if needed. They're cut out, squared on white and a front-label close-up is made, shown under "What Save adds". New photos go first: product, label, back.</s-text>
+                <s-text color="subdued">The straight-on bottle photo, a front-label close-up (when one shows this product's name) and the back label are picked for you; change them if needed. They're cut out, squared on white and a front-label close-up is made, shown under "What Save adds". New photos go first: product, label, back.</s-text>
                 <s-grid gridTemplateColumns="repeat(3, 1fr)" gap="small">
                   {images.map((src) => (
                     <s-stack key={src} direction="block" gap="small-200">
                       <s-image src={src} alt="" aspectRatio="1" objectFit="contain" borderRadius="base"></s-image>
-                      <s-select label="Use as" value={slots.product === src ? 'product' : slots.back === src ? 'back' : ''} onChange={(e) => setSlot(src, e.currentTarget.value)}>
+                      <s-select label="Use as" value={slots.product === src ? 'product' : slots.label === src ? 'label' : slots.back === src ? 'back' : ''} onChange={(e) => setSlot(src, e.currentTarget.value)}>
                         <s-option value="">Don't use</s-option>
                         <s-option value="product">Product shot</s-option>
+                        <s-option value="label">Front label</s-option>
                         <s-option value="back">Back label</s-option>
                       </s-select>
                       {hints[src] && <s-text color="subdued">{HINT_TEXT[hints[src].photo] || ''}{hints[src].photo === 'tilted' && hints[src].angle != null ? ` (${Math.round(Math.abs(hints[src].angle))}°)` : ''}</s-text>}
                     </s-stack>
                   ))}
                 </s-grid>
-                {(slots.product || slots.back) && (
+                {(slots.product || slots.label || slots.back) && (
                   <s-stack direction="block" gap="small-200">
                     <s-heading>What Save adds</s-heading>
                     <s-grid gridTemplateColumns="repeat(3, 1fr)" gap="small">
                       {preview('product', slots.product, 'square', 'Product shot')}
-                      {preview('product', slots.product, 'label', 'Front label')}
+                      {slots.label ? preview('label', slots.label, 'square', 'Front label') : preview('product', slots.product, 'label', 'Front label')}
                       {preview('back', slots.back, 'square', 'Back label')}
                     </s-grid>
                   </s-stack>
                 )}
-                {(slots.product || slots.back) && (
+                {(slots.product || slots.label || slots.back) && (
                   <s-checkbox label="Replace the current bottle, label and back photos (the origin map stays)" checked={replacePhotos} onChange={(e) => setReplacePhotos(e.currentTarget.checked)}></s-checkbox>
                 )}
                 {photoNote && <s-text color="subdued">{photoNote}</s-text>}

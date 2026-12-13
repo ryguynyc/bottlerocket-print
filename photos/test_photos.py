@@ -1,0 +1,75 @@
+"""python -m pytest photos  (or: python photos/test_photos.py)"""
+import os
+import sys
+
+sys.path.insert(0, os.path.dirname(__file__))
+import numpy as np
+from PIL import Image, ImageDraw
+
+import compose as C
+import sources as S
+
+
+def bottle(angle=0, size=(800, 1200)):
+    im = Image.new("RGBA", size, (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    d.rectangle((330, 150, 470, 1050), fill=(120, 20, 40, 255))
+    d.rectangle((370, 60, 430, 150), fill=(200, 200, 200, 255))
+    return im.rotate(angle, resample=Image.BICUBIC, expand=False)
+
+
+def test_bottle_slot_standard():
+    img, info = C.bottle_slot(bottle())
+    assert img.size == (2000, 2000)
+    m = C.mask_of(img)
+    ys, xs = np.nonzero(m)
+    assert abs((ys.max() + 1) - 1850) <= 2 and abs((ys.max() - ys.min() + 1) - 1700) <= 4
+    assert abs((xs.min() + xs.max()) / 2 - 1000) <= 3
+
+
+def test_straightens_tilt():
+    for a in (12, -20):
+        img, info = C.bottle_slot(bottle(a))
+        assert abs(abs(info["rotated"]) - abs(a)) < 2, info
+        ys, xs = np.nonzero(C.mask_of(img))
+        # Upright again: the product is much taller than wide.
+        assert (ys.max() - ys.min()) > 4 * (xs.max() - xs.min()) * 0.9
+
+
+def test_label_window_is_close_up():
+    w = C.label_window([(340, 600, 460, 640), (350, 650, 450, 670)], (330, 60, 470, 1050), (800, 1200))
+    side = w[2] - w[0]
+    assert side == w[3] - w[1]
+    assert 140 * 1.2 - 1 <= side <= 140 * 1.7 + 1
+    assert w[1] <= 600 and w[3] >= 670
+
+
+def test_panel_must_match_page_word_for_word():
+    page = "Nutrition Facts Serving size 12 fl oz Calories 55 Total Carbs 12 g Sugar 9g INGREDIENTS: Coconut cream, organic pineapple juice concentrate."
+    good = {"serving": ["Serving size 12 fl oz"], "calories": ["Calories", "55"], "rows": [["Total Carbs", "12g"], ["Sugar", "9g", True]],
+            "ingredients": "Coconut cream, organic pineapple juice concentrate"}
+    ok, problems, quote = S.panel_check(good, page)
+    assert ok, problems
+    assert "coconut cream" in quote
+    bad = dict(good, rows=[["Total Carbs", "14g"]])
+    ok, problems, _ = S.panel_check(bad, page)
+    assert not ok and "14g" in problems[0]
+    made_up = dict(good, ingredients="Coconut milk, dairy")
+    assert not S.panel_check(made_up, page)[0]
+
+
+def test_render_panel():
+    im = C.render_panel({"calories": ["Calories", "55"], "rows": [["Total Carbs", "12g"]], "ingredients": "Water.", "source": "As published."})
+    assert im.size == (2000, 2000)
+
+
+def test_keywords():
+    assert S.keywords("Newblood NA Red Blend", "Newblood") == ["red"]
+    assert S.is_back("Nutrition Facts Serving size 1 can Calories 20")
+
+
+if __name__ == "__main__":
+    for k, v in list(globals().items()):
+        if k.startswith("test_"):
+            v()
+            print("ok", k)

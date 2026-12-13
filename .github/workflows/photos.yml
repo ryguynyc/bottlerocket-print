@@ -1,0 +1,41 @@
+name: Photo standard (batches into the review queue)
+on:
+  workflow_dispatch:
+    inputs:
+      handles:
+        description: "Up to 10 product handles (space or comma separated)"
+        required: true
+  push:
+    paths: ["photos/batch.txt"]
+  pull_request:
+    paths: ["photos/**"]
+  schedule:
+    - cron: "17 * * * *"   # hourly: new products into the review queue
+    - cron: "41 9 * * 1"   # Mondays: tag off-standard products "Needs photos"
+concurrency: { group: photos, cancel-in-progress: false }
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    defaults: { run: { working-directory: photos } }
+    env:
+      SHOPIFY_CLIENT_SECRET: ${{ secrets.SHOPIFY_CLIENT_SECRET }}
+      REPLICATE_API_TOKEN: ${{ secrets.REPLICATE_API_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: sudo apt-get install -y -qq fonts-inter >/dev/null
+      - run: pip install -q pillow numpy requests
+      - run: python test_photos.py
+      - name: Batch
+        if: github.event_name == 'workflow_dispatch' || github.event_name == 'push'
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then H="${{ inputs.handles }}"; else H=$(grep -v '^#' batch.txt | tr '\n' ' '); fi
+          python run.py batch $H
+      - name: New products
+        if: github.event_name == 'schedule' && github.event.schedule == '17 * * * *'
+        run: python run.py new
+      - name: Weekly check
+        if: github.event_name == 'schedule' && github.event.schedule == '41 9 * * 1'
+        run: python run.py check

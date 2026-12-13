@@ -1,8 +1,10 @@
 // ABV from the maker only (RyanG, Dec 13 2026): what the maker states on its own page or label.
 // 0 / 0.0% -> "0.0%", anything under 0.5% (incl. "<0.5%", "less than 0.5%", "0.05%") -> "<0.5%",
-// a higher figure as stated. No figure from the maker -> blank, even if the page says "non-alcoholic".
+// a range topping out at 0.5% ("0.0–0.5%", "does not exceed 0.5%") -> "<0.5%", a higher figure as stated.
+// Words with no number ("no alcohol", "zero alcohol", "alcohol-free") -> "0.0%" (RyanG, Dec 13).
+// Nothing at all, or only "non-alcoholic" -> blank.
 
-const LT = String.raw`(<|≤|&lt;|less than|under|below|max(?:imum)?\.?)?`;
+const LT = String.raw`(<|≤|&lt;|less than|under|below|max(?:imum)?\.?|(?:does )?not (?:exceed|more than)|not exceeding|up to|0(?:[.,]0+)?\s*[–—-]\s*)?`;
 const NUM = String.raw`(\d{1,2}(?:[.,]\d{1,3})?)`;
 const UNIT = String.raw`(?:abv|alc(?:ohol)?\.?(?:\s*(?:\/|by)\s*vol(?:ume)?\.?)?|vol\.?)`;
 const PATTERNS = [
@@ -29,6 +31,8 @@ export function normalizeAbv(lessThan, n) {
 }
 
 /** First ABV statement in the maker's text: {value, quote} or null. */
+const WORDS = /\b(no alcohol|zero alcohol|alcohol[- ]free|free (?:of|from) alcohol|contains no alcohol|0% alcohol)\b/i;
+
 export function findMakerAbv(text = "") {
   let best = null;
   for (const re of PATTERNS) {
@@ -40,7 +44,9 @@ export function findMakerAbv(text = "") {
       break;
     }
   }
-  return best && { value: best.value, quote: best.quote };
+  if (best) return { value: best.value, quote: best.quote };
+  const w = WORDS.exec(text);
+  return w ? { value: "0.0%", quote: text.slice(Math.max(0, w.index - 30), w.index + w[0].length + 20).trim() } : null;
 }
 
 /** Replaces the engine's ABV with the maker's own statement (or blank) and says where it came from. */

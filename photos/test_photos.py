@@ -73,3 +73,17 @@ if __name__ == "__main__":
         if k.startswith("test_"):
             v()
             print("ok", k)
+
+
+def test_nutrition_box_drops_side_panel():
+    words = [("Nutrition Facts", (100, 100, 700, 180)), ("Calories 20", (100, 400, 700, 460)),
+             ("Ingredients: Water", (100, 1500, 700, 1560)), ("THE SPIRIT OF", (1000, 150, 1800, 230)),
+             ("BOURBON", (950, 250, 1850, 350))]
+    b = C.nutrition_box(words, (2000, 2000))
+    assert b and b[2] < 900 and b[0] < 100
+
+
+def test_tidy_case_keeps_words():
+    q = C.tidy_case({"calories": ["ENERGY", "88.3 KJ (21.1 KCAL)"], "rows": [["SALT", "<0.1G"]], "ingredients": "WATER, SUGAR: CANE"})
+    assert q["calories"] == ["Energy", "88.3 kJ (21.1 kcal)"] and q["rows"][0][1] == "<0.1g"
+    assert q["ingredients"].lower() == "water, sugar: cane"

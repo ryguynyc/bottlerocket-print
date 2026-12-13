@@ -102,22 +102,27 @@ def process(p):
         flags.append("no usable product photo found")
 
     # ── Slot 2: front label ──
+    # Prefer a crop around the label name on the product cut-out (same look on every product).
+    # A separate close-up photo is used only when it sits on a plain background (no lifestyle shots).
     front = None
-    closeups = [c for c in cands if not c["back"] and c["hits"] and c is not (bottle or {}).get("cand") and c["boxes"]]
-    for c in closeups:
-        try:
-            im = load(c["url"])
-            spanw = (max(b[2] for b in c["boxes"]) - min(b[0] for b in c["boxes"])) / im.width
-            if spanw > 0.45 and im.height < 1.6 * im.width:
-                front = {"img": C.front_slot_from_closeup(im), "src": c["url"], "how": "label close-up photo"}
-                break
-        except Exception:  # noqa: BLE001
-            pass
-    if not front and bottle and bottle["cand"]["boxes"] and not bottle["info"]["rotated"]:
+    if bottle and bottle["cand"]["boxes"] and not bottle["info"]["rotated"]:
         box = C.keep_main(C.mask_of(bottle["cut"]))
         w = C.label_window(bottle["cand"]["boxes"], box, bottle["cut"].size)
         if w:
             front = {"img": C.front_slot_from_window(bottle["cut"], w), "src": bottle["cand"]["url"], "how": "cropped from the product photo around the label name"}
+    if not front:
+        closeups = [c for c in cands if not c["back"] and c["hits"] and c is not (bottle or {}).get("cand") and c["boxes"]]
+        for c in closeups:
+            try:
+                im = load(c["url"])
+                if not C.has_clear_background(im):
+                    continue
+                spanw = (max(b[2] for b in c["boxes"]) - min(b[0] for b in c["boxes"])) / im.width
+                if spanw > 0.45 and im.height < 1.6 * im.width:
+                    front = {"img": C.front_slot_from_closeup(im), "src": c["url"], "how": "label close-up photo"}
+                    break
+            except Exception:  # noqa: BLE001
+                pass
     if not front:
         flags.append("no front label close-up (no readable label text)")
 
@@ -126,7 +131,7 @@ def process(p):
     for c in [c for c in cands if c["back"]]:
         if c["from"] == "maker" or c["hits"] or c["from"].startswith("product"):
             try:
-                back = {"img": C.back_slot(load(c["url"])), "kind": "photo", "src": c["url"]}
+                back = {"img": C.back_slot(load(c["url"]), c.get("words")), "kind": "photo", "src": c["url"]}
                 break
             except Exception:  # noqa: BLE001
                 pass

@@ -302,8 +302,9 @@ def cross_check(p, mf):
     flags = []
     cal = (p.get("calories") or [None, ""])[1]
     if cal and mf.get("calories"):
-        a = re.findall(r"\d+(?:\.\d+)?", cal)
+        k = re.search(r"(\d+(?:[.,]\d+)?)\s*k?cal", cal, re.I)
+        a = [k.group(1).replace(",", ".")] if k else re.findall(r"\d+(?:\.\d+)?", cal)
         b = re.findall(r"\d+(?:\.\d+)?", mf["calories"])
-        if a and b and a[0] != b[0]:
+        if a and b and abs(float(a[0]) - float(b[0])) >= 1:
             flags.append(f"calories differ: panel {cal}, product says {mf['calories']} (serving sizes may differ)")
     return flags

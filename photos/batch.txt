@@ -1,3 +1,4 @@
+# Batch 1, run 2: label-name crop first, back photos cropped to the nutrition column, panel casing tidied
 # Batch 1 (RyanG, Dec 13 2026): edit this list and push to run the next 10 into the review queue.
 free-spirits-the-spirit-of-bourbon
 oddbird-gsm

@@ -1,3 +1,4 @@
+import re
 """Pixel work for the uniform photo standard (RyanG, Dec 13 2026).
 
 Slot 1 "– bottle photo": 2000x2000 white, product trimmed, height 1700 (max width 1800), bottom at y=1850, centred.
@@ -138,9 +139,34 @@ def front_slot_from_closeup(im):
     return base.crop((x0, y0, x0 + s, y0 + s)).resize((S, S), Image.LANCZOS)
 
 
-def back_slot(im):
+NUTRI = re.compile(r"nutrition|ingredients|serving|calories|energy|kcal|carbohydrate|sugars|sodium|protein|fat|daily value|per 100", re.I)
+
+
+def nutrition_box(words, size):
+    """The column of a back image that holds the nutrition facts + ingredients (drops marketing panels beside it)."""
+    W, H = size
+    hit = [b for t, b in (words or []) if NUTRI.search(t or "")]
+    if len(hit) < 2:
+        return None
+    nx0, nx1 = min(b[0] for b in hit), max(b[2] for b in hit)
+    cw = nx1 - nx0
+    lo, hi = nx0 - 0.05 * W, nx1 + 0.05 * W
+    col = [b for t, b in words if lo <= (b[0] + b[2]) / 2 <= hi and (b[2] - b[0]) <= cw * 1.3]
+    x0, y0 = min(b[0] for b in col), min(b[1] for b in col)
+    x1, y1 = max(b[2] for b in col), max(b[3] for b in col)
+    if (x1 - x0) > 0.8 * W:
+        return None  # the nutrition text already fills the image
+    m = 0.03 * max(W, H)
+    return (int(max(0, x0 - m)), int(max(0, y0 - m)), int(min(W, x1 + m)), int(min(H, y1 + m)))
+
+
+def back_slot(im, words=None):
     """Slot 3 from a real back-label / nutrition image: whole panel, 100px margin."""
     base = flat(im)
+    nb = nutrition_box(words, base.size)
+    if nb:
+        base = base.crop(nb)
+        im = base
     box = keep_main(mask_of(im)) or (0, 0, base.width, base.height)
     base = base.crop(box)
     w, h = base.size
@@ -175,8 +201,39 @@ def _wrap(d, text, font, width):
     return lines
 
 
+def _caps(s):
+    letters = [ch for ch in str(s) if ch.isalpha()]
+    return bool(letters) and all(ch.isupper() for ch in letters)
+
+
+def _units(s):
+    s = re.sub(r"(?<=[\d\s(])(KCAL|MCG|MG|ML|G|CAL)\b", lambda m: m.group(1).lower(), s)
+    return re.sub(r"(?<=[\d\s(])KJ\b", "kJ", s)
+
+
+def _sentence(s):
+    s = _units(s.lower().replace("kj", "kJ")) if _caps(s) else s
+    return re.sub(r"(^|[.]\s+)([a-z])", lambda m: m.group(1) + m.group(2).upper(), s) if s != s.upper() else s
+
+
+def tidy_case(p):
+    """Some makers publish their panel in ALL CAPS. Same words, normal casing, so every panel looks alike."""
+    q = dict(p)
+    val = lambda v: _units(v) if _caps(v) else v
+    lab = lambda v: v.title() if _caps(v) else v
+    if q.get("calories"):
+        q["calories"] = [lab(q["calories"][0]), _units(q["calories"][1].replace("KJ", "kJ")) if _caps(q["calories"][1]) else q["calories"][1]]
+    q["rows"] = [[lab(r[0]), val(r[1])] + list(r[2:]) for r in q.get("rows") or []]
+    q["serving"] = [_units(x) if _caps(x) else x for x in q.get("serving") or []]
+    for k in ("ingredients", "allergens"):
+        if q.get(k) and _caps(q[k]):
+            q[k] = _sentence(q[k])
+    return q
+
+
 def render_panel(p):
     """p: {header, serving:[..], calories:[label, value], rows:[[label, value, indent?]], ingredients, allergens, source}."""
+    p = tidy_case(p)
     PW = int(1100 * K)
     pad = int(40 * K)
     inner = PW - 2 * pad

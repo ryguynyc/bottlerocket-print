@@ -19,6 +19,12 @@ test("findMakerAbv: common phrasings", () => {
   assert.equal(findMakerAbv("Alcohol content: 0.4%").value, "<0.5%");
   assert.equal(findMakerAbv("0.0% Alc. Vol.").value, "0.0%");
   assert.equal(findMakerAbv("A non-alcoholic Shiraz, 25% off this week"), null);
+  // RyanG Dec 13: ranges and "does not exceed" -> <0.5%; words with no number -> 0.0%.
+  assert.equal(findMakerAbv("Alcohol content does not exceed 0.5% vol").value, "<0.5%");
+  assert.equal(findMakerAbv("ABV 0.0–0.5%").value, "<0.5%");
+  assert.equal(findMakerAbv("Sparkling tea with no alcohol and no added sugar").value, "0.0%");
+  assert.equal(findMakerAbv("A zero alcohol aperitif").value, "0.0%");
+  assert.equal(findMakerAbv("Alcohol-free beer, <0.05% ABV").value, "<0.5%");
   assert.equal(findMakerAbv("Non-alcoholic wine, dealcoholised by triple distillation"), null);
 });
 

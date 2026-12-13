@@ -1,0 +1,11 @@
+api_version = "2026-07"
+
+[[extensions]]
+name = "Labels & cards"
+handle = "product-print"
+type = "ui_extension"
+
+# Same UI as shelf-labels, on a single product's page (Print menu on the product details page).
+[[extensions.targeting]]
+module = "./src/PrintActionExtension.jsx"
+target = "admin.product-details.print-action.render"

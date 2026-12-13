@@ -153,7 +153,9 @@ export function buildFields(product, result) {
     push({
       id: `mf:${key}`, label, kind: 'metafield', key, type,
       current: mf[key] || '', value: v, raw: v,
-      note: [notes[cKey], gateFor(gates, [cKey, key])].filter(Boolean).join(' · '),
+      note: [notes[cKey], gateFor(gates, [cKey, key]),
+        // The engine sets "<0.5%" from a "non-alcoholic" claim alone. Store rule: ABV is only what the maker states.
+        key === 'abv' && 'VERIFY: tick only if the maker states this ABV (0.0% or <0.5%) on the label or their site'].filter(Boolean).join(' · '),
     });
   }
 
@@ -198,8 +200,19 @@ export const DETACH_MEDIA_MUTATION = `mutation Detach($files: [FileUpdateInput!]
   fileUpdate(files: $files) { files { id } userErrors { field message } }
 }`;
 export const REORDER_MUTATION = `mutation Reorder($id: ID!, $moves: [MoveInput!]!) {
-  productReorderMedia(id: $id, moves: $moves) { userErrors { field message } }
+  productReorderMedia(id: $id, moves: $moves) { mediaUserErrors { field message } }
 }`;
+export const MEDIA_QUERY = `query M($id: ID!) { product(id: $id) { media(first: 50) { nodes { id alt } } } }`;
+
+/** Gallery order the theme expects: bottle photo, front label, back label, anything else, origin map last. */
+export function mediaMoves(nodes = []) {
+  const rank = (alt = '') => {
+    const a = alt.toLowerCase();
+    return a.includes('bottle photo') ? 0 : a.includes('front label') ? 1 : a.includes('back label') ? 2 : a.includes('origin map') ? 4 : 3;
+  };
+  const sorted = nodes.map((m, i) => ({m, i})).sort((x, y) => rank(x.m.alt) - rank(y.m.alt) || x.i - y.i).map((x) => x.m);
+  return sorted.map((m, i) => ({id: m.id, newPosition: String(i)}));
+}
 export const TAGS_MUTATION = `mutation Tags($id: ID!, $tags: [String!]!) {
   tagsAdd(id: $id, tags: $tags) { userErrors { field message } }
 }`;

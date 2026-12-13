@@ -3,7 +3,7 @@ import {render} from 'preact';
 import {useEffect, useRef, useState} from 'preact/hooks';
 import {GENERATOR_URL} from './config.js';
 import {straightenFromUrl} from './pixels.js';
-import {buildFields, buildSave, imageChoices, pickPhotos, productKeywords, SAVE_MUTATION, TAGS_MUTATION, REORDER_MUTATION, DETACH_MEDIA_MUTATION} from './fields.js';
+import {buildFields, buildSave, imageChoices, pickPhotos, productKeywords, SAVE_MUTATION, TAGS_MUTATION, REORDER_MUTATION, DETACH_MEDIA_MUTATION, MEDIA_QUERY, mediaMoves} from './fields.js';
 
 export default async () => {
   render(<Extension />, document.body);
@@ -245,11 +245,10 @@ function Extension() {
         if (old.length) await admin(DETACH_MEDIA_MUTATION, {files: old.map((id) => ({id, referencesToRemove: [productId]}))}).catch(() => null);
       }
       if (photos.urls.length) {
-        // Put the new photos first: product shot, front label, back label.
-        const ids = (d.productUpdate.product?.media?.nodes || []).map((m) => m.id).slice(-photos.urls.length);
-        if (ids.length) {
-          await admin(REORDER_MUTATION, {id: productId, moves: ids.map((id, i) => ({id, newPosition: String(i)}))}).catch(() => null);
-        }
+        // Gallery order: bottle photo, front label, back label, others, origin map (also when only one photo is new).
+        const m = await admin(MEDIA_QUERY, {id: productId}).catch(() => null);
+        const moves = mediaMoves(m?.product?.media?.nodes || []);
+        if (moves.length) await admin(REORDER_MUTATION, {id: productId, moves}).catch(() => null);
       }
       setSaved(n);
       setStep('done');

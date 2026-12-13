@@ -82,3 +82,15 @@ test('productKeywords + pickPhotos: the Newblood red, not its white sibling', as
   // No keyword match on a close-up: no front label picked.
   assert.equal(pickPhotos(['a'], {a: {photo: 'closeup', score: -1, text: 'OTHER'}}, kw).label, '');
 });
+
+test('mediaMoves: a lone new front label goes after the bottle, map last', async () => {
+  const {mediaMoves} = await import('../src/fields.js');
+  const moves = mediaMoves([{id: 'b', alt: 'X – bottle photo'}, {id: 'm', alt: 'X – origin map'}, {id: 'l', alt: 'X – front label'}]);
+  assert.deepEqual(moves.map((m) => m.id), ['b', 'l', 'm']);
+});
+
+test('ABV always starts unticked with a verify note', async () => {
+  const {buildFields} = await import('../src/fields.js');
+  const f = buildFields({metafields: {}, tags: []}, {data: {product_abv_proof: '<0.5%'}}).find((x) => x.id === 'mf:abv');
+  assert.ok(f && f.flagged && !f.checked && /maker states/.test(f.note));
+});

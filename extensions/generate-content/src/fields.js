@@ -202,11 +202,11 @@ export const REORDER_MUTATION = `mutation Reorder($id: ID!, $moves: [MoveInput!]
 }`;
 export const MEDIA_QUERY = `query M($id: ID!) { product(id: $id) { media(first: 50) { nodes { id alt } } } }`;
 
-/** Gallery order the theme expects: bottle photo, front label, back label, anything else, origin map last. */
+/** Gallery order the theme expects: bottle photo, front label, back label, nutrition panel, anything else, origin map last. */
 export function mediaMoves(nodes = []) {
   const rank = (alt = '') => {
     const a = alt.toLowerCase();
-    return a.includes('bottle photo') ? 0 : a.includes('front label') ? 1 : a.includes('back label') ? 2 : a.includes('origin map') ? 4 : 3;
+    return a.includes('bottle photo') ? 0 : a.includes('front label') ? 1 : a.includes('back label') ? 2 : a.includes('nutrition panel') ? 3 : a.includes('origin map') ? 5 : 4;
   };
   const sorted = nodes.map((m, i) => ({m, i})).sort((x, y) => rank(x.m.alt) - rank(y.m.alt) || x.i - y.i).map((x) => x.m);
   return sorted.map((m, i) => ({id: m.id, newPosition: String(i)}));

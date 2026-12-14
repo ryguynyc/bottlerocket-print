@@ -283,16 +283,32 @@ def nutrition_excerpt(text, limit=9000):
     return (out or text)[:limit]
 
 
-def extract_panel(text):
-    raw = llm(PANEL_PROMPT + nutrition_excerpt(text))
-    m = re.search(r"\{[\s\S]*\}", raw)
-    if not m:
+LAST_READ = {"why": ""}
+
+
+def parse_json(raw):
+    """First JSON object in the reply. The model sometimes adds words or a second object after it, which a greedy {...} match chokes on."""
+    i = raw.find("{")
+    while i >= 0:
+        try:
+            return json.JSONDecoder().raw_decode(raw[i:])[0]
+        except json.JSONDecodeError:
+            i = raw.find("{", i + 1)
+    return None
+
+
+def extract_panel(text, title=""):
+    who = (f"\nThe product is \"{title}\". If the page shows panels for several products or versions (e.g. a Light version too), copy only this product's panel.\n") if title else ""
+    raw = llm(PANEL_PROMPT.replace("\nPAGE TEXT:", who + "\nPAGE TEXT:") + nutrition_excerpt(text))
+    p = parse_json(raw)
+    if not isinstance(p, dict):
+        LAST_READ["why"] = "reader reply wasn't readable: " + re.sub(r"\s+", " ", raw)[:120]
         return None
-    try:
-        p = json.loads(m.group(0))
-    except json.JSONDecodeError:
+    if not p.get("found"):
+        LAST_READ["why"] = "reader said the page has none"
         return None
-    return p if p.get("found") else None
+    LAST_READ["why"] = ""
+    return p
 
 
 def panel_check(p, page):

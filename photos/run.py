@@ -185,7 +185,7 @@ def process(p):
         pass
     elif maker and maker.get("text"):
         try:
-            panel = S.extract_panel(maker["text"]) or S.extract_panel(maker["text"])  # one retry: the reader is not deterministic
+            panel = S.extract_panel(maker["text"], title) or S.extract_panel(maker["text"], title)  # one retry: the reader is not deterministic
         except Exception as e:  # noqa: BLE001
             panel = None
             flags.append(f"nutrition reader failed ({str(e)[:80]})")
@@ -209,7 +209,7 @@ def process(p):
             else:
                 flags.append("no nutrition panel: the maker's nutrition text didn't match word for word (" + "; ".join(problems[:3]) + ")")
         else:
-            flags.append("no nutrition panel: the maker publishes no nutrition facts or ingredients")
+            flags.append("no nutrition panel: " + (S.LAST_READ["why"] or "the maker publishes no nutrition facts or ingredients"))
 
     # ── Slot 5: origin map, re-placed on the standard white square (theme hides it from the gallery) ──
     map_slot = None

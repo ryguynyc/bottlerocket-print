@@ -1,4 +1,4 @@
-# Batch 1, run 7: back-label reader fixes (nutrition excerpt, label: value pages, keep verified lines only)
-athletic-brewing-co-run-wild-0-5-ipa
-curious-elixirs-curious-no-6
-aplos-ease
+# Put up to 10 product handles here, one per line, and push to main to run a batch into the review queue.
+# Batch 1 (Dec 13-14 2026, in review): free-spirits-the-spirit-of-bourbon oddbird-gsm curious-elixirs-curious-no-6
+# kolonne-null-riesling fever-tree-tonic-water athletic-brewing-co-run-wild-0-5-ipa aplos-ease pentire-adrift
+# acala-red-sparkling-tea wilfred-s-non-alcoholic-aperitif

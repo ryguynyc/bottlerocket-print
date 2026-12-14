@@ -3,6 +3,11 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      allow_deletes:
+        description: "Also remove extensions that were deleted from the repo"
+        type: boolean
+        default: false
 jobs:
   deploy:
     runs-on: ubuntu-latest
@@ -35,9 +40,10 @@ jobs:
       - name: Deploy
         env:
           SHOPIFY_SERVICE_ACCOUNT_TOKEN: ${{ secrets.SHOPIFY_SERVICE_ACCOUNT_TOKEN }}
+          ALLOW_DELETES: ${{ inputs.allow_deletes && '--allow-deletes' || '' }}
         run: |
           set +e
-          npx shopify app deploy --allow-updates 2>&1 | tee deploy-out.txt
+          npx shopify app deploy --allow-updates $ALLOW_DELETES 2>&1 | tee deploy-out.txt
           s=${PIPESTATUS[0]}
           if [ "$s" -ne 0 ]; then
             sed -E 's/\x1b\[[0-9;]*[A-Za-z]//g' deploy-out.txt | grep -v '^[[:space:]│╭╰─]*$' | tail -40 | tr '\n' ' ' | sed 's/^/::error title=Deploy output::/'; echo

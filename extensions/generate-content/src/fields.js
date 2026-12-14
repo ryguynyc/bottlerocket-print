@@ -43,6 +43,37 @@ export function mapTags(suggested, country) {
 }
 
 /**
+ * Category tag the store's collections, labels and colours rely on: Red / White / Rose / Sparkling for
+ * wines (guessed from the colour words, so it's shown for checking), Ready-To-Drink for RTDs.
+ * Returns '' when the product already has one or the type needs none.
+ */
+const WINE_TAGS = ['red', 'white', 'rose', 'rosé', 'sparkling'];
+export function styleTag(productType = '', tags = [], text = '') {
+  const have = new Set(tags.map((t) => t.toLowerCase()));
+  const type = productType.toLowerCase();
+  if (type === 'ready-to-drink') return have.has('ready-to-drink') ? '' : 'Ready-To-Drink';
+  if (!/^wine( proxy)?$/.test(type) || WINE_TAGS.some((t) => have.has(t))) return '';
+  const t = text.toLowerCase();
+  if (/\bros[eé]\b|pink|salmon|blush/.test(t)) return 'Rose';
+  if (/\bred\b|ruby|garnet|purple|crimson|plum colou?r/.test(t)) return 'Red';
+  if (/sparkling|\bbrut\b|fizz|bubbl|prosecco|cava|champagne|spritz/.test(t)) return 'Sparkling';
+  if (/white|straw|gold|yellow|lemon|pale|clear|amber/.test(t)) return 'White';
+  return '';
+}
+
+/** brdry.palette (category colour key used by the theme, labels and origin maps), same rule as the rest of the store. */
+export function paletteFor(productType = '', tags = [], title = '') {
+  const type = productType.toLowerCase();
+  const have = new Set(tags.map((t) => t.toLowerCase()));
+  if (/^wine( proxy)?$/.test(type)) {
+    if (have.has('rose') || have.has('rosé') || /ros[eé]/i.test(title)) return 'rose';
+    return have.has('red') ? 'red_wine' : 'white_wine';
+  }
+  return { spirits: 'spirits', beer: 'beer', tea: 'tea_kombucha', kombucha: 'tea_kombucha', 'tea & kombucha': 'tea_kombucha',
+    'ready-to-drink': 'rtd', mixers: 'rtd', 'bitters & syrups': 'rtd' }[type] || '';
+}
+
+/**
  * The product description in the format the migrated products use (div.br-desc): made from, origin,
  * style line, diet, a stats line, the tasting notes list, the story, then be-aware. The theme shows
  * the brdry.* fields itself and hides this block when the story matches, so it mainly serves search,
@@ -174,6 +205,16 @@ export function buildFields(product, result) {
   if (newTags.length) {
     out.push({ id: 'tags', label: 'Add tags (moods, diet, country)', kind: 'tags', current: (product?.tags || []).join(', '), value: newTags.join(', '), tags: newTags, note: '', flagged: false, checked: true });
   }
+  const colourText = [d.eyes, d.description, product?.title].map(oneLine).join(' ');
+  const cat = styleTag(product?.productType || '', product?.tags || [], colourText);
+  if (cat) {
+    out.push({ id: 'tags:category', label: 'Category tag', kind: 'tags', current: '', value: cat, tags: [cat],
+      note: cat === 'Ready-To-Drink' ? '' : `Guessed from the colour words ("${oneLine(d.eyes) || oneLine(product?.title)}"): check it`, flagged: false, checked: true });
+  }
+  if (!mf.palette) {
+    const pal = paletteFor(product?.productType || '', [...(product?.tags || []), cat].filter(Boolean), product?.title || '');
+    if (pal) out.push({ id: 'mf:palette', label: 'Category colour', kind: 'metafield', key: 'palette', type: 'single_line_text_field', current: '', value: pal, raw: pal, note: '', flagged: false, checked: true });
+  }
   out.push({
     id: 'compose', label: 'Rebuild the product description from these fields (same format as the rest of the store)', kind: 'compose',
     current: htmlToText(product?.descriptionHtml).slice(0, 200), value: '', note: '', flagged: false,
@@ -226,7 +267,7 @@ export function buildSave(productId, fields, images = [], alt = '', currentMetaf
     else if (f.kind === 'compose') continue;
     else if (f.kind === 'seo') product.seo = { title: f.seoTitle || undefined, description: f.seoDescription || undefined };
     else if (f.kind === 'metafield') metafields.push({ namespace: 'brdry', key: f.key, type: f.type, value: f.raw });
-    else if (f.kind === 'tags') tags = f.tags;
+    else if (f.kind === 'tags') tags = [...tags, ...f.tags];
   }
   if (metafields.length) product.metafields = metafields;
   if (fields.some((f) => f.kind === 'compose' && f.checked)) {
@@ -239,6 +280,8 @@ export function buildSave(productId, fields, images = [], alt = '', currentMetaf
   const media = images.map((im) => (typeof im === 'string'
     ? { originalSource: im, mediaContentType: 'IMAGE', alt }
     : { originalSource: im.src, mediaContentType: 'IMAGE', alt: im.alt || alt }));
+  // Queue the product for the 5-photo standard (adds the nutrition panel and origin map for review); the hourly photo job picks it up.
+  tags.push('photos-queue');
   return { save: { product, media: media.length ? media : null }, tags };
 }
 

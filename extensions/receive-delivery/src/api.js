@@ -27,7 +27,7 @@ export const PO_DETAIL = `query PO($id: ID!) { inventoryPurchaseOrder(id: $id) {
   destination { name location { id } }
   lineItems(first: 100) { nodes {
     id title variantTitle supplierSku totalQuantity unitCost { amount }
-    inventoryItem { id unitCost { amount } variants(first: 1) { nodes { id product { id title featuredMedia { preview { image { url } } } ${ORDERING_FIELDS} } } } }
+    inventoryItem { id unitCost { amount } variants(first: 1) { nodes { id ${ORDERING_FIELDS} product { id title featuredMedia { preview { image { url } } } } } } }
   } }
   transfers(first: 5) { nodes {
     id name status receivedQuantity totalQuantity
@@ -96,8 +96,8 @@ export async function setCosts(updates, log) {
   }
 }
 
-export async function saveOrdering(productId, o) {
-  const m = orderingMetafields(productId, o);
+export async function saveOrdering(variantId, o) {
+  const m = orderingMetafields(variantId, o);
   if (!m.length) return;
   const d = await admin(SET_META, {m});
   check(d.metafieldsSet, 'Save ordering');

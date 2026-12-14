@@ -80,8 +80,8 @@ function Receive() {
       await setCosts(costUpdates(rows), say);
       say('Remembering Unit, Qty/Unit and Unit cost');
       for (const r of rows) {
-        if (!r.productId) continue;
-        await saveOrdering(r.productId, {
+        if (!r.variantId) continue;
+        await saveOrdering(r.variantId, {
           unit: r.unit, qty: r.qty, cost: r.cost, upc: r.saved.upc,
           supplier: po.origin?.supplierName || r.saved.supplier, supplierSku: r.supplierSku || r.saved.supplierSku,
         });
@@ -153,7 +153,7 @@ function Receive() {
                   </s-banner>
                 )}
                 {step === 'working' && <s-text color="subdued">{log}…</s-text>}
-                <s-text color="subdued">Enter the purchase order in the supplier's units (for example 2 cases at the case price). Unit, Qty/Unit and Unit cost are remembered on each product for next time.</s-text>
+                <s-text color="subdued">Enter the purchase order in the supplier's units (for example 2 cases at the case price). Unit, Qty/Unit and Unit cost are remembered on each product (per size) for next time.</s-text>
               </>
             )}
           </>

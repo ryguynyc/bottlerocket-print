@@ -5,7 +5,7 @@ import {costPerItem, costUpdates, orderingMetafields, rowBottles, rowFromPoLine,
 const fjellLine = {
   id: 'gid://shopify/InventoryPurchaseOrderLineItem/1', title: 'FJELL 01', variantTitle: 'Default Title', supplierSku: 'VLB-FJ-750',
   totalQuantity: 2, unitCost: {amount: '96.00'},
-  inventoryItem: {id: 'gid://shopify/InventoryItem/11', unitCost: {amount: '7.50'}, variants: {nodes: [{id: 'v', product: {id: 'gid://shopify/Product/1', title: 'FJELL 01', o_qty: {value: '12'}}}]}},
+  inventoryItem: {id: 'gid://shopify/InventoryItem/11', unitCost: {amount: '7.50'}, variants: {nodes: [{id: 'v', o_qty: {value: '12'}, product: {id: 'gid://shopify/Product/1', title: 'FJELL 01'}}]}},
 };
 
 test('1 case of FJELL 01 = 12 bottles at $8.00 each', () => {
@@ -20,7 +20,7 @@ test('1 case of FJELL 01 = 12 bottles at $8.00 each', () => {
 });
 
 test('no saved pack size means bottles', () => {
-  const line = {...fjellLine, inventoryItem: {...fjellLine.inventoryItem, variants: {nodes: [{product: {id: 'p'}}]}}};
+  const line = {...fjellLine, inventoryItem: {...fjellLine.inventoryItem, variants: {nodes: [{id: 'v2', product: {id: 'p'}}]}}};
   const r = rowFromPoLine(line);
   assert.equal(r.unit, 'Bottle');
   assert.equal(rowBottles(r), 2);

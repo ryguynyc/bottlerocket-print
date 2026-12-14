@@ -1,6 +1,6 @@
 // Ordering and receiving by the case, the way PayGo did it.
 // A purchase order is entered in the supplier's units (for example 2 cases at $96.00).
-// Each product remembers its Unit, Qty/Unit and Unit cost in brdry.order_* metafields.
+// Each variant (one per size) remembers its Unit, Qty/Unit and Unit cost in brdry.order_* metafields.
 // Receiving turns units into bottles for stock and sets Cost per item to the cost per bottle.
 
 export const UNITS = ['Case', 'Pack', 'Bottle'];
@@ -49,7 +49,7 @@ export function fmt(n) {
   return n == null ? '' : `$${Number(n).toFixed(2)}`;
 }
 
-/** Saved ordering settings from a product's metafields (aliases o_unit etc. in the query). */
+/** Saved ordering settings from a variant's metafields (aliases o_unit etc. in the query). */
 export function readOrdering(p) {
   const v = (k) => p?.[k]?.value ?? '';
   const qty = toQty(v('o_qty'));
@@ -71,8 +71,8 @@ export const ORDERING_FIELDS = `
   o_supplier: metafield(namespace: "brdry", key: "order_supplier") { value }
   o_supplier_sku: metafield(namespace: "brdry", key: "order_supplier_sku") { value }`;
 
-/** metafieldsSet inputs for one product. Blank values are skipped (metafieldsDelete is not used). */
-export function orderingMetafields(productId, o) {
+/** metafieldsSet inputs for one variant. Blank values are skipped (metafieldsDelete is not used). */
+export function orderingMetafields(ownerId, o) {
   const vals = {
     order_unit: o.unit || '',
     order_qty_per_unit: toQty(o.qty) != null ? String(toQty(o.qty)) : '',
@@ -83,7 +83,7 @@ export function orderingMetafields(productId, o) {
   };
   return Object.entries(vals)
     .filter(([, value]) => value !== '')
-    .map(([key, value]) => ({ownerId: productId, namespace: 'brdry', key, type: TYPES[key], value}));
+    .map(([key, value]) => ({ownerId, namespace: 'brdry', key, type: TYPES[key], value}));
 }
 
 /**
@@ -93,14 +93,14 @@ export function orderingMetafields(productId, o) {
 export function rowFromPoLine(line) {
   const variant = line.inventoryItem?.variants?.nodes?.[0];
   const product = variant?.product;
-  const saved = readOrdering(product);
+  const saved = readOrdering(variant);
   const qty = saved.qty ?? 1;
   const unit = saved.unit || (qty > 1 ? 'Case' : 'Bottle');
   const cost = line.unitCost?.amount != null ? Number(line.unitCost.amount) : saved.cost;
   return {
     key: line.id,
     inventoryItemId: line.inventoryItem?.id,
-    productId: product?.id,
+    variantId: variant?.id,
     title: [line.title || product?.title, line.variantTitle && line.variantTitle !== 'Default Title' ? line.variantTitle : ''].filter(Boolean).join(' · '),
     image: product?.featuredMedia?.preview?.image?.url || '',
     supplierSku: line.supplierSku || '',

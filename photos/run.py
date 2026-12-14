@@ -152,7 +152,13 @@ def process(p):
             ok, problems, quote = S.panel_check(panel, maker["text"])
             if ok:
                 domain = urllib.parse.urlparse(maker["url"]).netloc.replace("www.", "")
-                panel["source"] = f"Nutrition and ingredients as published by {p.get('vendor') or 'the maker'} ({domain}), {today}."
+                lang = (panel.get("language") or "English").strip()
+                if lang.lower() not in ("english", "en"):
+                    panel = S.translate_panel(panel)
+                    flags.append(f"back label translated from {lang}: numbers and {lang} words checked on the maker's page; check the English wording")
+                    panel["source"] = f"Translated from {lang}. Nutrition and ingredients as published by {p.get('vendor') or 'the maker'} ({domain}), {today}."
+                else:
+                    panel["source"] = f"Nutrition and ingredients as published by {p.get('vendor') or 'the maker'} ({domain}), {today}."
                 back = {"img": C.render_panel(panel), "kind": "panel", "src": maker["url"], "quote": quote, "panel": panel}
                 flags += S.cross_check(panel, p["mf"])
                 flags += ["back label: " + n for n in problems]

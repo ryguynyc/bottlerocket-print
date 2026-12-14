@@ -3,7 +3,7 @@ import {render} from 'preact';
 import {useEffect, useRef, useState} from 'preact/hooks';
 import {GENERATOR_URL} from './config.js';
 import {straightenFromUrl} from './pixels.js';
-import {buildFields, buildSave, imageChoices, pickPhotos, productKeywords, SAVE_MUTATION, TAGS_MUTATION, REORDER_MUTATION, DETACH_MEDIA_MUTATION, MEDIA_QUERY, mediaMoves, originRaw, photoHints, freshReview} from './fields.js';
+import {buildFields, buildSave, imageChoices, pickPhotos, productKeywords, SAVE_MUTATION, TAGS_MUTATION, REORDER_MUTATION, DETACH_MEDIA_MUTATION, MEDIA_QUERY, mediaMoves, originRaw, photoHints, freshReview, applyLabelAbv} from './fields.js';
 import {approve, REVIEW_QUERY, SLOT_LABEL} from './photoReview.js';
 
 export default async () => {
@@ -181,7 +181,12 @@ function Extension() {
       if (photoPoll.current !== run) return;
       const d = await admin(REVIEW_QUERY, {id: prod.id}).catch(() => null);
       const review = freshReview(d?.product?.review?.value, since);
-      if (review) { setPhotoJob({status: 'ready', review}); return; }
+      if (review) {
+        setPhotoJob({status: 'ready', review});
+        // ABV: the bottle label first (read from the photos), the maker's site only when the label shows no %.
+        if (review.abv) setFields((fs) => applyLabelAbv(fs, prod, review.abv));
+        return;
+      }
     }
     if (photoPoll.current === run) setPhotoJob({status: 'off', why: 'took longer than 6 minutes'});
   }
@@ -454,6 +459,8 @@ function Extension() {
             {result?.discovered_url && <s-text color="subdued">Source page: {result.discovered_url}</s-text>}
             {result && <s-text color="subdued">Be Aware check: {result.data?.Inventory_Restrictions ? `"${result.data.Inventory_Restrictions}" (quoted from the maker)` : (result.gates?.restrictions || "the maker states no allergen or warning, so none is saved")}</s-text>}
             {result && <s-text color="subdued">ABV check: {result.data?.product_abv_proof ? `${result.data.product_abv_proof}. ${result.field_notes?.abv_class || ""}` : (result.gates?.abv_class || "no figure from the maker, so no ABV is saved")}{product?.metafields?.abv && product.metafields.abv === result.data?.product_abv_proof ? " (same as the product already has)" : ""}</s-text>}
+            {photoJob.status === 'making' && <s-text color="subdued">ABV on the bottle label: being read from the photos (it replaces the site's figure if the label shows a %).</s-text>}
+            {photoJob.status === 'ready' && <s-text color="subdued">ABV on the bottle label: {photoJob.review.abv ? `${photoJob.review.abv.value} ("${photoJob.review.abv.quote}"), used` : "no % on the label photos, so the maker's site figure stands"}.</s-text>}
             {warnings.length > 0 && (
               <s-banner tone="warning" heading="Check these before saving">
                 {warnings.map(([g, v]) => <s-paragraph key={g}>{g}: {String(v)}</s-paragraph>)}

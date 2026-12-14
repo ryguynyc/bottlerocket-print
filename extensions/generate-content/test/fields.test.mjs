@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildFields, buildSave, imageChoices, descriptionToHtml, composeDescription, mapTags, styleTag, paletteFor, originRaw, photoHints, freshReview } from '../src/fields.js';
+import { buildFields, buildSave, imageChoices, descriptionToHtml, composeDescription, mapTags, styleTag, paletteFor, originRaw, photoHints, freshReview, applyLabelAbv } from '../src/fields.js';
 
 const result = {
   data: {
@@ -136,4 +136,14 @@ test('only a review made by this window counts', () => {
   assert.ok(freshReview(JSON.stringify({ created: '2026-12-14T18:41:30Z', slots: { bottle: {} } }), now));
   assert.equal(freshReview(JSON.stringify({ created: '2026-12-14T17:00:00Z', slots: { bottle: {} } }), now), null);
   assert.equal(freshReview('', now), null);
+});
+
+test('the bottle label ABV wins over the site', () => {
+  const site = [{ id: 'mf:abv', key: 'abv', kind: 'metafield', type: 'single_line_text_field', value: '0.5%', raw: '0.5%', checked: true, current: '' }];
+  const out = applyLabelAbv(site, { metafields: {} }, { value: '0.0%', quote: '0% ABV' });
+  assert.equal(out[0].value, '0.0%'); assert.equal(out[0].raw, '0.0%'); assert.equal(out[0].checked, true);
+  const added = applyLabelAbv([], { metafields: {} }, { value: '<0.5%', quote: 'ALC <0.5% VOL' });
+  assert.equal(added[0].value, '<0.5%');
+  assert.equal(applyLabelAbv([], { metafields: { abv: '<0.5%' } }, { value: '<0.5%', quote: '' }).length, 0);
+  assert.deepEqual(applyLabelAbv(site, null, null), site);
 });

@@ -147,6 +147,14 @@ def test_generator_hints_fill_fields():
     assert q["mf"] == {}
 
 
+def test_label_abv():
+    assert S.label_abv("DRINK RESPONSIBLY 0% ABV 187 ML")["value"] == "0.0%"
+    assert S.label_abv("ALC. <0.5% VOL")["value"] == "<0.5%"
+    assert S.label_abv("alcohol less than 0.5% by volume")["value"] == "<0.5%"
+    assert S.label_abv("0.05% ABV")["value"] == "<0.5%"
+    assert S.label_abv("non-alcoholic sparkling") is None
+
+
 if __name__ == "__main__":
     for k, v in list(globals().items()):
         if k.startswith("test_"):

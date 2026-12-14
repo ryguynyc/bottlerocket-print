@@ -23,6 +23,7 @@ import sources as S
 
 ROLES = ("bottle photo", "front label", "back label")
 SLOTS = (("bottle", "bottle photo"), ("front", "front label"), ("back", "back label"), ("panel", "nutrition panel"), ("map", "origin map"))
+BADGES = re.compile(r"\bgold\b|\bsilver\b|\bbronze\b|\bawards?\b|\bmedal|\bwinner\b|best of|\bcompetition\b", re.I)
 NUTRITION_SHOWN = re.compile(r"nutrition facts|nutrition information|calories|kcal|energy|serving size|per 100", re.I)
 
 
@@ -91,6 +92,9 @@ def process(p):
     for c in order[:6]:
         if not c["hits"] and c["from"] != "product bottle photo":
             continue  # a photo with none of the product's name on it may be a cocktail or mood shot
+        if BADGES.search(c["text"]):
+            flags.append(f"skipped a photo with award badges over the product ({c['from']})")
+            continue
         try:
             src = load(c["url"])
             if C.has_clear_background(src):

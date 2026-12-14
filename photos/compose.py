@@ -250,9 +250,20 @@ def tidy_case(p):
 
 
 def render_panel(p):
+    """Narrows the panel until it is about square, so short panels fill the 2000 frame like the back photos."""
+    best = None
+    for w in (1100, 960, 840, 740, 660):
+        im, ratio = _render_panel(p, w)
+        best = im
+        if ratio >= 0.85:
+            break
+    return best
+
+
+def _render_panel(p, width_units):
     """p: {header, serving:[..], calories:[label, value], rows:[[label, value, indent?]], ingredients, allergens, source}."""
     p = tidy_case(p)
-    PW = int(1100 * K)
+    PW = int(width_units * K)
     pad = int(40 * K)
     inner = PW - 2 * pad
     tmp = Image.new("RGB", (PW, 8000), "white")
@@ -305,8 +316,9 @@ def render_panel(p):
     y += pad
     panel = tmp.crop((0, 0, PW, y))
     ImageDraw.Draw(panel).rectangle((0, 0, PW - 1, y - 1), outline="black", width=6 * K)
+    ratio = y / PW
     sc = min(1800 / PW, 1800 / y)
     panel = panel.resize((int(PW * sc), int(y * sc)), Image.LANCZOS)
     im = Image.new("RGB", (S, S), "white")
     im.paste(panel, ((S - panel.width) // 2, (S - panel.height) // 2))
-    return im
+    return im, ratio

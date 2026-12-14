@@ -257,6 +257,7 @@ def norm(s):
 PANEL_PROMPT = """You copy a drink's nutrition facts from its maker's product page text. Copy labels and values EXACTLY as written there (same words, e.g. "Total carbs" stays "Total carbs"), never compute, convert, rename or guess. Leave out anything you can't copy word for word.
 If the page is not in English, copy everything in the page's own language (do NOT translate) and name the language in "language".
 Return ONLY JSON: {"found": true|false, "language": "English", "serving": ["..."], "calories": ["Calories" or "Energy", "value as written"], "rows": [["Total Carbohydrate", "5g"], ["Sugars", "4g", true]], "ingredients": "ingredient list exactly as written, without the word Ingredients", "allergens": "allergen/warning sentence exactly as written, or empty"}
+"serving" is the one header the values refer to (e.g. "Per 100ml" or "Serving size 12 fl oz"). If the table has several columns (e.g. 50ml / 100ml / 500ml), use only the per 100ml column's values (else the per serving column) and put just that column's header in "serving".
 Use "found": false when the page has no nutrition facts and no ingredient list. Indented sub-rows (like Sugars under Carbohydrate) get true as a third item.
 
 PAGE TEXT:

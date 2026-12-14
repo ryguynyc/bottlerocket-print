@@ -86,6 +86,8 @@ def process(p):
     order.sort(key=lambda c: (-min(c["hits"], 2), 0 if c["from"] == "maker" else 1))
     bottle = None
     for c in order[:6]:
+        if not c["hits"] and c["from"] != "product bottle photo":
+            continue  # a photo with none of the product's name on it may be a cocktail or mood shot
         try:
             src = load(c["url"])
             if C.has_clear_background(src):
@@ -109,6 +111,9 @@ def process(p):
     if bottle and bottle["cand"]["boxes"] and not bottle["info"]["rotated"]:
         box = C.keep_main(C.mask_of(bottle["cut"]))
         w = C.label_window(bottle["cand"]["boxes"], box, bottle["cut"].size)
+        if w and ((w[1] + w[3]) / 2 - box[1]) < 0.3 * (box[3] - box[1]):
+            flags.append("label name found only on the neck; no front label close-up")
+            w = None
         if w:
             front = {"img": C.front_slot_from_window(bottle["cut"], w), "src": bottle["cand"]["url"], "how": "cropped from the product photo around the label name"}
     if not front:

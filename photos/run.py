@@ -13,6 +13,7 @@ import json
 import os
 import re
 import sys
+import time
 import traceback
 from concurrent.futures import ThreadPoolExecutor
 import urllib.parse
@@ -343,6 +344,48 @@ def sizes_only(p):
     return {"slots": {}, "flags": [f"size: {size['value']} ({size['source']}: {size['quote'][:80]})" if size else "size: not stated"]}
 
 
+def full_set(review):
+    s = set((review or {}).get("slots", {}))
+    return {"bottle", "front", "map"} <= s and bool({"back", "panel"} & s)
+
+
+def approve(p):
+    """Same as the admin "Approve photos" action (extensions/photo-review/src/photoReview.js): back up the old photos,
+    swap in the reviewed ones, order the gallery, clear the review."""
+    review = json.loads(p["mf"].get("photo_review") or "null")
+    if not review or not review.get("slots"):
+        raise RuntimeError("no photos waiting for review")
+    alt_of = dict(SLOTS)
+    slots = list(review["slots"]) + list(review.get("remove", []))
+    old = [m for m in p["media"] if role(m["alt"]) in {alt_of[k] for k in slots}]
+    sets = [{"ownerId": p["id"], "namespace": "brdry", "key": "photo_backup", "type": "json",
+             "value": json.dumps({"date": dt.datetime.utcnow().isoformat() + "Z", "media": [{"id": m["id"], "alt": m["alt"], "url": m["image"]["url"]} for m in old]})}]
+    back = review["slots"].get("panel") or (review["slots"].get("back") if review["slots"].get("back", {}).get("kind") == "panel" else None)
+    if back:
+        sets.append({"ownerId": p["id"], "namespace": "brdry", "key": "back_label_source", "type": "json",
+                     "value": json.dumps({"url": back.get("source", ""), "quote": back.get("quote", ""), "checked": back.get("checked", "")})})
+    d = S.gql("""mutation($m: [MetafieldsSetInput!]!) { metafieldsSet(metafields: $m) { userErrors { message } } }""", {"m": sets})
+    if d["metafieldsSet"]["userErrors"]:
+        raise RuntimeError(str(d["metafieldsSet"]["userErrors"]))
+    files = [{"id": m["id"], "referencesToRemove": [p["id"]]} for m in old] + [{"id": s_["file_id"], "referencesToAdd": [p["id"]]} for s_ in review["slots"].values()]
+    d = S.gql("""mutation($f: [FileUpdateInput!]!) { fileUpdate(files: $f) { userErrors { field message } } }""", {"f": files})
+    if d["fileUpdate"]["userErrors"]:
+        raise RuntimeError(str(d["fileUpdate"]["userErrors"]))
+    want = {s_["file_id"] for s_ in review["slots"].values()}
+    for _ in range(8):
+        media = S.gql("""query($id: ID!) { product(id: $id) { media(first: 50) { nodes { id alt } } } }""", {"id": p["id"]})["product"]["media"]["nodes"]
+        if want <= {m["id"] for m in media}:
+            break
+        time.sleep(2)
+    order = sorted(enumerate(media), key=lambda x: (RANK.get(role(x[1]["alt"]), 4), x[0]))
+    moves = [{"id": m["id"], "newPosition": str(i)} for i, (_, m) in enumerate(order)]
+    S.gql("""mutation($id: ID!, $m: [MoveInput!]!) { productReorderMedia(id: $id, moves: $m) { mediaUserErrors { message } } }""", {"id": p["id"], "m": moves})
+    S.gql("""mutation($m: [MetafieldIdentifierInput!]!) { metafieldsDelete(metafields: $m) { userErrors { message } } }""",
+          {"m": [{"ownerId": p["id"], "namespace": "brdry", "key": "photo_review"}]})
+    S.gql("""mutation($id: ID!, $t: [String!]!) { tagsRemove(id: $id, tags: $t) { userErrors { message } } }""", {"id": p["id"], "t": ["photo-review", "Needs photos"]})
+    return {"slots": review["slots"], "flags": [f"approved: {len(review['slots'])} photos in, {len(old)} old photos detached (backed up)"]}
+
+
 def apply_hints(p, hints):
     """Fills brand_url / origin / palette from the generator's hints (only safe, expected values)."""
     if not isinstance(hints, dict):
@@ -370,6 +413,14 @@ def main():
         queued = S.products("tag:photos-queue")
         fresh = [p for p in S.products(f"created_at:>'{since}' AND created_at:<'{until}'") if "photo-review" not in p["tags"] and "photo_backup" not in p["mf"] and p["id"] not in {q["id"] for q in queued}]
         items = (queued + fresh)[:10]
+    elif mode == "approve-full":
+        # RyanG's go-ahead (Dec 14): approve every waiting review that has the full set (bottle, front, back/panel, map).
+        items = [p for p in S.products("status:active AND tag:photo-review", all_pages=True)
+                 if full_set(json.loads(p["mf"].get("photo_review") or "null"))]
+        only = {h.strip() for a in sys.argv[2:] for h in a.replace(",", " ").split() if h.strip()}
+        if only:
+            items = [p for p in items if p["handle"] in only]
+        print(f"::notice title=approve-full::{len(items)} products with a full set")
     elif mode == "sizes":
         i, n = (int(x) for x in (sys.argv[2] if len(sys.argv) > 2 else "0/1").split("/"))
         todo = sorted(S.products("status:active", all_pages=True), key=lambda p: p["handle"])
@@ -410,7 +461,7 @@ def main():
         try:
             if "photos-queue" in p["tags"]:
                 S.set_tag(p["id"], "photos-queue", False)  # first, so the schedule doesn't start the same product again
-            r = maps_only(p) if mode == "maps" else sizes_only(p) if mode == "sizes" else process(p)
+            r = maps_only(p) if mode == "maps" else sizes_only(p) if mode == "sizes" else approve(p) if mode == "approve-full" else process(p)
             got = ", ".join(r["slots"].keys()) or "nothing"
             line = f"{p['title']}: {got}" + (f" | {'; '.join(r['flags'])}" if r["flags"] else "")
             print(f"::notice title={p['handle']}::{line[:900]}")

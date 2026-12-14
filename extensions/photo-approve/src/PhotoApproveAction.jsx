@@ -48,8 +48,8 @@ function Bulk() {
                 <s-text type="strong">{r.title}</s-text>
                 {status[r.id] && <s-badge tone={status[r.id] === 'approved' ? 'success' : status[r.id] === 'rejected' ? 'neutral' : status[r.id] === 'working' ? 'info' : 'critical'}>{status[r.id]}</s-badge>}
               </s-stack>
-              <s-grid gridTemplateColumns="repeat(3, 1fr)" gap="small">
-                {['bottle', 'front', 'back'].map((k) => (
+              <s-grid gridTemplateColumns="repeat(5, 1fr)" gap="small">
+                {['bottle', 'front', 'back', 'panel', 'map'].map((k) => (
                   <s-stack key={k} direction="block" gap="small-100">
                     {r.review.slots[k] ? <s-image src={r.review.slots[k].url} alt={SLOT_LABEL[k]} aspectRatio="1" objectFit="contain" borderRadius="base"></s-image> : <s-text color="subdued">no {SLOT_LABEL[k].toLowerCase()}</s-text>}
                   </s-stack>

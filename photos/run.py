@@ -22,11 +22,13 @@ import compose as C
 import sources as S
 
 ROLES = ("bottle photo", "front label", "back label")
+SLOTS = (("bottle", "bottle photo"), ("front", "front label"), ("back", "back label"), ("panel", "nutrition panel"), ("map", "origin map"))
+NUTRITION_SHOWN = re.compile(r"nutrition facts|nutrition information|calories|kcal|energy|serving size|per 100", re.I)
 
 
 def role(alt):
     a = (alt or "").lower()
-    for r in ROLES + ("origin map",):
+    for r in ROLES + ("nutrition panel", "origin map"):
         if r in a:
             return r
     return ""
@@ -156,7 +158,7 @@ def process(p):
         flags.append("no front label close-up (no readable label text)")
 
     # ── Slot 3: back label: a real photo, else a panel from the maker's page text, checked word for word ──
-    back = None
+    back, remove_back = None, False
     backs = [c for c in cands if c["back"]]
     for c in backs:
         if "generic panel" in c["text"].lower() or "not the producer" in c["text"].lower():
@@ -164,15 +166,20 @@ def process(p):
             flags.append("current back label is a made-up generic panel: replaced")
     backs.sort(key=lambda c: 0 if c["from"] == "product back label" else 1)  # keep first
     for c in backs:
-        if c.get("skip"):
-            continue
+        if c.get("skip") or "/files/std-" in c["url"]:
+            remove_back = True
+            continue  # made-up panels and our own earlier renders are not real back photos
         if c["from"] == "maker" or c["hits"] or c["from"].startswith("product"):
             try:
-                back = {"img": C.back_slot(load(c["url"]), c.get("words")), "kind": "photo", "src": c["url"], "kept": c["from"] == "product back label"}
+                back = {"img": C.back_slot(load(c["url"]), c.get("words")), "kind": "photo", "src": c["url"], "kept": c["from"] == "product back label", "text": c["text"]}
                 break
             except Exception:  # noqa: BLE001
                 pass
-    if not back and maker and maker.get("text"):
+    # ── Slot 4: nutrition panel from the maker's page, checked word for word; skipped when the back photo already shows it ──
+    panel_slot = None
+    if back and NUTRITION_SHOWN.search(back.get("text", "")):
+        pass
+    elif maker and maker.get("text"):
         try:
             panel = S.extract_panel(maker["text"])
         except Exception as e:  # noqa: BLE001
@@ -185,24 +192,36 @@ def process(p):
                 lang = S.lang_name(panel.get("language") or "English")
                 if lang.lower() not in ("english", "en"):
                     panel, tnotes = S.translate_panel(panel)
-                    flags.append(f"back label translated from {lang} with a fixed word list: numbers and {lang} words checked on the maker's page")
-                    flags += ["back label: " + n for n in tnotes]
+                    flags.append(f"nutrition panel translated from {lang} with a fixed word list: numbers and {lang} words checked on the maker's page")
+                    flags += ["nutrition panel: " + n for n in tnotes]
                     if "*" in panel.get("ingredients", "") and re.search(r"\*\s*ekologišk", maker["text"], re.I):
                         panel["ingredients"] += ". *Organic"
                     panel["source"] = f"Translated from {lang}. Nutrition and ingredients as published by {p.get('vendor') or 'the maker'} ({domain}), {today}."
                 else:
                     panel["source"] = f"Nutrition and ingredients as published by {p.get('vendor') or 'the maker'} ({domain}), {today}."
-                back = {"img": C.render_panel(panel), "kind": "panel", "src": maker["url"], "quote": quote, "panel": panel}
+                panel_slot = {"img": C.render_panel(panel), "kind": "panel", "src": maker["url"], "quote": quote, "panel": panel}
                 flags += S.cross_check(panel, p["mf"])
-                flags += ["back label: " + n for n in problems]
+                flags += ["nutrition panel: " + n for n in problems]
             else:
-                flags.append("no back label: the maker's nutrition text didn't match word for word (" + "; ".join(problems[:3]) + ")")
-        elif not back:
-            flags.append("no back label: the maker publishes no nutrition facts or ingredients")
+                flags.append("no nutrition panel: the maker's nutrition text didn't match word for word (" + "; ".join(problems[:3]) + ")")
+        else:
+            flags.append("no nutrition panel: the maker publishes no nutrition facts or ingredients")
+
+    # ── Slot 5: origin map, re-placed on the standard white square (theme hides it from the gallery) ──
+    map_slot = None
+    for m in p["media"]:
+        if role(m["alt"]) == "origin map":
+            try:
+                map_slot = {"img": C.map_slot(load(m["image"]["url"])), "src": m["image"]["url"], "kept": True}
+            except Exception as e:  # noqa: BLE001
+                flags.append(f"origin map failed ({str(e)[:80]})")
+            break
 
     # ── Store the new photos in Files (not on the product) and queue them for review ──
     review = {"version": 1, "created": dt.datetime.utcnow().isoformat(timespec="seconds") + "Z", "slots": {}, "flags": flags}
-    for key, item, alt in (("bottle", bottle, "bottle photo"), ("front", front, "front label"), ("back", back, "back label")):
+    items = {"bottle": bottle, "front": front, "back": back, "panel": panel_slot, "map": map_slot}
+    for key, alt in SLOTS:
+        item = items[key]
         if not item:
             continue
         f = S.upload_jpg(jpg(item["img"]), f"std-{handle}-{key}.jpg", f"{title} – {alt}")
@@ -211,11 +230,13 @@ def process(p):
             slot.update(source=item["cand"]["url"], rotated=item["info"]["rotated"])
         elif key == "front":
             slot.update(source=item["src"], how=item["how"])
+        elif key == "panel":
+            slot.update(kind="panel", source=item["src"], quote=item["quote"][:400], checked=today)
         else:
-            slot.update(kind=item["kind"], source=item["src"])
-            if item["kind"] == "panel":
-                slot.update(quote=item["quote"][:400], checked=today)
+            slot.update(source=item["src"], **({"kind": item["kind"]} if "kind" in item else {}))
         review["slots"][key] = slot
+    if remove_back and "back" not in review["slots"]:
+        review["remove"] = ["back"]  # approve takes the made-up / misplaced back label off
     S.set_review(p["id"], review)  # also when nothing was found, so the review screen shows why
     return review
 
@@ -224,6 +245,8 @@ def main():
     mode = sys.argv[1] if len(sys.argv) > 1 else "batch"
     if mode == "check":
         return weekly_check()
+    if mode == "report":
+        return weekly_check(report=True)
     if mode == "new":
         since = (dt.datetime.utcnow() - dt.timedelta(hours=3)).strftime("%Y-%m-%dT%H:%M:%SZ")
         items = [p for p in S.products(f"created_at:>'{since}'") if "photo-review" not in p["tags"]]
@@ -252,26 +275,63 @@ def main():
         fh.write("\n".join(summary))
 
 
-def weekly_check():
-    """Tags off-standard galleries 'Needs photos' (and clears it once fixed)."""
-    cursor, n = None, 0
-    while True:
-        d = S.gql("""query($c: String) { products(first: 100, after: $c, query: "status:active") {
-          nodes { id tags media(first: 10) { nodes { alt ... on MediaImage { image { width height } } } } }
-          pageInfo { hasNextPage endCursor } } }""", {"c": cursor})["products"]
-        for p in d["nodes"]:
-            ms = [m for m in p["media"]["nodes"] if m.get("image")]
-            have = {role(m["alt"]): m["image"] for m in ms}
-            ok = all(r in have and have[r]["width"] == 2000 and have[r]["height"] == 2000 for r in ROLES)
-            order = [role(m["alt"]) for m in ms if role(m["alt"]) in ROLES]
-            ok = ok and order[:3] == list(ROLES) and role(ms[0]["alt"]) == "bottle photo"
-            if ok == ("Needs photos" in p["tags"]):
-                S.set_tag(p["id"], "Needs photos", not ok)
-                n += 1
-        if not d["pageInfo"]["hasNextPage"]:
-            break
-        cursor = d["pageInfo"]["endCursor"]
-    print(f"::notice::Weekly photo check changed {n} product tags")
+RANK = {"bottle photo": 0, "front label": 1, "back label": 2, "nutrition panel": 3, "origin map": 5}
+
+
+def audit(p, ocr=False):
+    """Problems with one product's gallery against the 5-slot standard."""
+    ms = p["media"]
+    roles = [role(m["alt"]) for m in ms]
+    out = []
+    for need in ("bottle photo", "front label"):
+        if need not in roles:
+            out.append(f"missing {need}")
+    for r in set(roles):
+        if r and roles.count(r) > 1:
+            out.append(f"{roles.count(r)} photos labelled {r}")
+    if "" in roles:
+        out.append(f"{roles.count('')} photo(s) without a slot label in the alt text")
+    for m, r in zip(ms, roles):
+        im = m["image"]
+        if (im["width"], im["height"]) != (2000, 2000):
+            out.append(f"{r or 'unlabelled'} is {im['width']}x{im['height']}, not 2000x2000")
+    ranks = [RANK.get(r, 4) for r in roles]
+    if ranks != sorted(ranks):
+        out.append("gallery out of order")
+    for m, r in zip(ms, roles):
+        if r == "back label" and "/files/std-" in m["image"]["url"] and "-back" in m["image"]["url"]:
+            out.append("back label slot holds a made nutrition panel (should be the nutrition panel slot)")
+        if r == "back label" and ocr:
+            try:
+                txt = S.ocr_regions(m["image"]["url"])[0].lower()
+                if "generic panel" in txt or "not the producer" in txt:
+                    out.append("back label is a made-up generic panel")
+                elif "nutrition panel" in roles and NUTRITION_SHOWN.search(txt):
+                    out.append("duplicate: back photo already shows nutrition and there is also a nutrition panel")
+            except Exception:  # noqa: BLE001
+                pass
+    return out
+
+
+def weekly_check(report=False):
+    """Tags off-standard galleries 'Needs photos' (and clears it once fixed). report=True also writes report/photo-check.csv (with OCR of back labels)."""
+    rows, n = [], 0
+    for p in S.products("status:active", all_pages=True):
+        probs = audit(p, ocr=report)
+        rows.append((p["handle"], p["title"], len(p["media"]), "; ".join(probs)))
+        bad = bool(probs)
+        if not report and bad != ("Needs photos" in p["tags"]):  # the one-off report is read-only
+            S.set_tag(p["id"], "Needs photos", bad)
+            n += 1
+    print(f"::notice::Photo check: {sum(1 for r in rows if r[3])} of {len(rows)} active products off-standard; {n} tags changed")
+    if report:
+        import csv
+        import os
+        os.makedirs("report", exist_ok=True)
+        with open("report/photo-check.csv", "w", newline="") as fh:
+            w = csv.writer(fh)
+            w.writerow(["handle", "title", "photos", "problems"])
+            w.writerows(sorted(rows, key=lambda r: (not r[3], r[0])))
 
 
 if __name__ == "__main__":

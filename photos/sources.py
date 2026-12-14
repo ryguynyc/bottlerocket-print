@@ -41,16 +41,26 @@ def gql(query, variables=None):
     raise RuntimeError("Shopify: throttled")
 
 
-PRODUCT_Q = """query($q: String!) { products(first: 50, query: $q) { nodes {
+PRODUCT_Q = """query($q: String!, $c: String) { products(first: 50, query: $q, after: $c) { pageInfo { hasNextPage endCursor } nodes {
   id handle title vendor productType createdAt tags
   media(first: 20) { nodes { id alt mediaContentType ... on MediaImage { image { url width height } } } }
   metafields(first: 40, namespace: "brdry") { nodes { key value } }
 } } }"""
 
 
-def products(query):
+def products(query, all_pages=False):
+    out, cursor = [], None
+    while True:
+        d = gql(PRODUCT_Q, {"q": query, "c": cursor})["products"]
+        out += _shape(d["nodes"])
+        if not (all_pages and d["pageInfo"]["hasNextPage"]):
+            return out
+        cursor = d["pageInfo"]["endCursor"]
+
+
+def _shape(nodes):
     out = []
-    for p in gql(PRODUCT_Q, {"q": query})["products"]["nodes"]:
+    for p in nodes:
         p["mf"] = {m["key"]: m["value"] for m in p.pop("metafields")["nodes"]}
         p["media"] = [m for m in p["media"]["nodes"] if m.get("image")]
         out.append(p)

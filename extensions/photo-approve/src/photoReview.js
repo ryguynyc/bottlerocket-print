@@ -14,8 +14,8 @@ export const REVIEW_QUERY = `query R($id: ID!) { product(id: $id) {
   review: metafield(namespace: "brdry", key: "photo_review") { value }
 } }`;
 
-const ROLE = {bottle: 'bottle photo', front: 'front label', back: 'back label'};
-export const SLOT_LABEL = {bottle: 'Bottle photo', front: 'Front label', back: 'Back label'};
+const ROLE = {bottle: 'bottle photo', front: 'front label', back: 'back label', panel: 'nutrition panel', map: 'origin map'};
+export const SLOT_LABEL = {bottle: 'Bottle photo', front: 'Front label', back: 'Back label', panel: 'Nutrition panel', map: 'Origin map'};
 
 export function roleOf(alt = '') {
   const a = alt.toLowerCase();
@@ -28,7 +28,8 @@ export function parseReview(product) {
 
 /** Current photos the new ones replace (same role), for the backup and the detach. */
 export function replaced(product, review) {
-  const slots = Object.keys(review?.slots || {});
+  // Slots being replaced, plus slots the run says to clear (a made-up or misplaced back label with nothing real to replace it).
+  const slots = [...Object.keys(review?.slots || {}), ...(review?.remove || [])];
   return (product?.media?.nodes || []).filter((m) => slots.includes(roleOf(m.alt)));
 }
 
@@ -50,8 +51,8 @@ export async function approve(productId) {
   const old = replaced(product, review);
   const sets = [{ownerId: productId, namespace: 'brdry', key: 'photo_backup', type: 'json',
     value: JSON.stringify({date: new Date().toISOString(), media: old.map((m) => ({id: m.id, alt: m.alt, url: m.image?.url || ''}))})}];
-  const back = review.slots.back;
-  if (back?.kind === 'panel') {
+  const back = review.slots.panel || (review.slots.back?.kind === 'panel' ? review.slots.back : null);
+  if (back) {
     sets.push({ownerId: productId, namespace: 'brdry', key: 'back_label_source', type: 'json',
       value: JSON.stringify({url: back.source, quote: back.quote || '', checked: back.checked || ''})});
   }
@@ -88,11 +89,11 @@ const REORDER_MUTATION = `mutation Reorder($id: ID!, $moves: [MoveInput!]!) {
   productReorderMedia(id: $id, moves: $moves) { mediaUserErrors { field message } }
 }`;
 
-/** Gallery order the theme expects: bottle photo, front label, back label, anything else, origin map last. */
+/** Gallery order the theme expects: bottle photo, front label, back label, nutrition panel, anything else, origin map last. */
 export function mediaMoves(nodes = []) {
   const rank = (alt = '') => {
     const a = alt.toLowerCase();
-    return a.includes('bottle photo') ? 0 : a.includes('front label') ? 1 : a.includes('back label') ? 2 : a.includes('origin map') ? 4 : 3;
+    return a.includes('bottle photo') ? 0 : a.includes('front label') ? 1 : a.includes('back label') ? 2 : a.includes('nutrition panel') ? 3 : a.includes('origin map') ? 5 : 4;
   };
   const sorted = nodes.map((m, i) => ({m, i})).sort((x, y) => rank(x.m.alt) - rank(y.m.alt) || x.i - y.i).map((x) => x.m);
   return sorted.map((m, i) => ({id: m.id, newPosition: String(i)}));

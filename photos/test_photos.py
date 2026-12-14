@@ -110,3 +110,22 @@ def test_translated_panel_keeps_numbers():
     assert [r[0] for r in q["rows"]] == ["Fat", "of which saturates", "of which sugars"] and "Keistas" in notes[0]
     assert q["ingredients"] == "Water, juice (blueberry*, aronia (chokeberry)*), fennel seeds*, rose extract*", q["ingredients"]
     assert S.translate_panel(dict(p, ingredients="vanduo, nežinomas"))[0]["ingredients"] == ""
+
+
+def test_map_slot_square():
+    im = Image.new("RGBA", (1440, 1080), (0, 0, 0, 0))
+    ImageDraw.Draw(im).rectangle((200, 300, 1200, 800), fill=(86, 14, 120, 255))
+    out = C.map_slot(im)
+    assert out.size == (2000, 2000)
+    a = np.asarray(out)
+    ys, xs = np.where(a[:, :, 0] < 200)
+    assert xs.min() == 100 and xs.max() == 1899  # 1000 wide map fitted to 1800, centred
+
+
+def test_audit_flags_order_size_and_labels():
+    import run as R
+    img = lambda w=2000, h=2000, u="https://x/a.jpg": {"url": u, "width": w, "height": h}
+    p = {"media": [{"alt": "X – front label", "image": img()}, {"alt": "X – bottle photo", "image": img(1600, 1600)},
+                   {"alt": "X", "image": img()}, {"alt": "X – back label", "image": img(u="https://cdn/files/std-x-back.jpg")}]}
+    probs = "; ".join(R.audit(p))
+    assert "out of order" in probs and "1600x1600" in probs and "without a slot label" in probs and "made nutrition panel" in probs

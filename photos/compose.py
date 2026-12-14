@@ -183,6 +183,18 @@ def back_slot(im, words=None):
     return canvas
 
 
+def map_slot(im):
+    """Slot 5: the origin map (transparent PNG) trimmed and fitted within 1800, centred on the 2000 white square."""
+    im = im.convert("RGBA")
+    box = im.getchannel("A").point(lambda a: 255 if a > 8 else 0).getbbox() or (0, 0, im.width, im.height)
+    im = im.crop(box)
+    sc = min(1800 / im.width, 1800 / im.height)
+    im = im.resize((max(1, round(im.width * sc)), max(1, round(im.height * sc))), Image.LANCZOS)
+    canvas = Image.new("RGBA", (S, S), (255, 255, 255, 255))
+    canvas.alpha_composite(im, ((S - im.width) // 2, (S - im.height) // 2))
+    return canvas.convert("RGB")
+
+
 # ── Nutrition panel from the maker's own published values (see panel_check in sources.py) ──
 FONT_DIR = "/usr/share/fonts/opentype/inter/"
 K = 2

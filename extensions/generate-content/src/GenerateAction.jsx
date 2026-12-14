@@ -11,7 +11,7 @@ export default async () => {
 
 const PRODUCT_QUERY = `query P($id: ID!) {
   product(id: $id) {
-    id title vendor productType tags descriptionHtml
+    id handle title vendor productType tags descriptionHtml
     seo { title description }
     metafields(first: 50, namespace: "brdry") { nodes { key value } }
     variants(first: 1) { nodes { barcode sku } }
@@ -318,6 +318,11 @@ function Extension() {
         const moves = mediaMoves(m?.product?.media?.nodes || []);
         if (moves.length) await admin(REORDER_MUTATION, {id: productId, moves}).catch(() => null);
       }
+      // Start the 5-photo job now (falls back to the 10-minute schedule through the photos-queue tag).
+      try {
+        const base = GENERATOR_URL.replace(/\/+$/, '');
+        await fetch(`${base}/photos`, {method: 'POST', headers: {'content-type': 'application/json', authorization: `Bearer ${await auth.idToken()}`}, body: JSON.stringify({handle: product?.handle})});
+      } catch { /* the schedule picks it up */ }
       setSaved(n);
       setStep('done');
     } catch (e) {
@@ -400,7 +405,7 @@ function Extension() {
                 {warnings.map(([g, v]) => <s-paragraph key={g}>{g}: {String(v)}</s-paragraph>)}
               </s-banner>
             )}
-            <s-banner tone="info" heading="Photos">After you save, the standard photo set is made automatically: the bottle on white, a front-label close-up, the back label or a nutrition panel from the maker's facts, and the origin map. It appears in the Photo review box on this product in about 10 to 20 minutes, and nothing goes live until you approve it there.</s-banner>
+            <s-banner tone="info" heading="Photos">After you save, the standard photo set is made automatically: the bottle on white, a front-label close-up, the back label or a nutrition panel from the maker's facts, and the origin map. It appears in the Photo review box on this product in a few minutes, and nothing goes live until you approve it there.</s-banner>
             {!fields.length && <s-text>Nothing new: everything the generator found matches what's already on the product.</s-text>}
             {fields.length > 0 && <s-text color="subdued">Ticked fields will be saved. Fields that already have content are unticked; tick them to replace.</s-text>}
             {fields.map((f) => (
@@ -456,7 +461,7 @@ function Extension() {
 
         {step === 'done' && (
           <s-banner tone="success" heading="Saved">
-            {saved} item{saved === 1 ? '' : 's'} saved to this product. {isNew ? 'It is a draft: add stock and make it active when ready.' : 'Refresh the page to see them.'} The standard photos will be in this product's Photo review box in about 10 to 20 minutes.
+            {saved} item{saved === 1 ? '' : 's'} saved to this product. {isNew ? 'It is a draft: add stock and make it active when ready.' : 'Refresh the page to see them.'} The standard photos will be in this product's Photo review box in a few minutes.
             {isNew && productId ? <s-link href={`shopify://admin/products/${productId.split('/').pop()}`}>Open the new product</s-link> : null}
           </s-banner>
         )}

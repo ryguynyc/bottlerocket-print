@@ -306,13 +306,13 @@ def main():
     summary = []
     for p in items:
         try:
+            if "photos-queue" in p["tags"]:
+                S.set_tag(p["id"], "photos-queue", False)  # first, so the schedule doesn't start the same product again
             r = maps_only(p) if mode == "maps" else process(p)
             got = ", ".join(r["slots"].keys()) or "nothing"
             line = f"{p['title']}: {got}" + (f" | {'; '.join(r['flags'])}" if r["flags"] else "")
             print(f"::notice title={p['handle']}::{line[:900]}")
             summary.append(line)
-            if "photos-queue" in p["tags"]:
-                S.set_tag(p["id"], "photos-queue", False)
         except Exception as e:  # noqa: BLE001
             traceback.print_exc()
             print(f"::error title={p['handle']}::{str(e)[:400]}")

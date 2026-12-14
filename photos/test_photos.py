@@ -79,11 +79,6 @@ def test_keywords():
     assert S.is_back("Nutrition Facts Serving size 1 can Calories 20")
 
 
-if __name__ == "__main__":
-    for k, v in list(globals().items()):
-        if k.startswith("test_"):
-            v()
-            print("ok", k)
 
 
 def test_nutrition_box_drops_side_panel():
@@ -129,3 +124,21 @@ def test_audit_flags_order_size_and_labels():
                    {"alt": "X", "image": img()}, {"alt": "X – back label", "image": img(u="https://cdn/files/std-x-back.jpg")}]}
     probs = "; ".join(R.audit(p))
     assert "out of order" in probs and "1600x1600" in probs and "without a slot label" in probs and "made nutrition panel" in probs
+
+
+def test_rotate_boxes_follow_the_image():
+    # A straightened product: the label text boxes must move with it, so the front-label crop still finds the name.
+    im = Image.new("L", (400, 800), 0)
+    ImageDraw.Draw(im).rectangle((100, 300, 200, 340), fill=255)
+    for ang in (5, -2.4, -7):
+        r = im.rotate(ang, expand=True)
+        b = C.rotate_boxes([(100, 300, 200, 340)], im.size, ang)[0]
+        bb = r.getbbox()
+        assert all(abs(x - y) <= 3 for x, y in zip(b, bb)), (ang, b, bb)
+
+
+if __name__ == "__main__":
+    for k, v in list(globals().items()):
+        if k.startswith("test_"):
+            v()
+            print("ok", k)

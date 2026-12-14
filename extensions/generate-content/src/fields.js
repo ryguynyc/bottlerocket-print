@@ -179,6 +179,12 @@ export function buildFields(product, result) {
     note: [notes.country, gateFor(gates, ['country', 'origin', 'region'])].filter(Boolean).join(' · '),
   });
 
+  if (!origin.length && !curOrigin.length) {
+    // No country from the maker: ask for it, since the origin map and the country tag come from it.
+    out.push({ id: 'mf:origin', label: 'Origin (country, then region): the maker page doesn\'t say, please type it', kind: 'metafield', key: 'origin', type: 'list.single_line_text_field',
+      current: '', value: '', raw: '[]', note: 'Needed for the origin map and the country tag. Example: United States > California', flagged: true, checked: false, ask: true });
+  }
+
   for (const [key, label, type, dataKey, cKey] of METAFIELDS) {
     const v = type === 'single_line_text_field' ? oneLine(d[dataKey]) : multi(d[dataKey]);
     push({
@@ -266,7 +272,13 @@ export function buildSave(productId, fields, images = [], alt = '', currentMetaf
     if (f.kind === 'description') product.descriptionHtml = descriptionToHtml(f.value);
     else if (f.kind === 'compose') continue;
     else if (f.kind === 'seo') product.seo = { title: f.seoTitle || undefined, description: f.seoDescription || undefined };
-    else if (f.kind === 'metafield') metafields.push({ namespace: 'brdry', key: f.key, type: f.type, value: f.raw });
+    else if (f.kind === 'metafield') {
+      metafields.push({ namespace: 'brdry', key: f.key, type: f.type, value: f.raw });
+      if (f.key === 'origin' && f.ask) {
+        const c = (JSON.parse(f.raw || '[]')[0] || '').trim();
+        if (c) tags.push(`country:${COUNTRY_FIX[c.toLowerCase()] || c}`);
+      }
+    }
     else if (f.kind === 'tags') tags = [...tags, ...f.tags];
   }
   if (metafields.length) product.metafields = metafields;
@@ -318,4 +330,11 @@ export function pickPhotos(list, found, keywords = []) {
     .sort((a, b) => rank(b.u, b.i) - rank(a.u, a.i))[0]?.u || '';
   const back = best((p) => p === 'back');
   return {product, label, back};
+}
+
+/** Typed origin ("United States > California" or "France, Languedoc") as the list the store keeps. */
+export function originRaw(text = '') {
+  const parts = String(text).split(/\s*[>,]\s*/).map((x) => x.trim()).filter(Boolean);
+  if (parts[0]) parts[0] = COUNTRY_FIX[parts[0].toLowerCase()] || parts[0];
+  return JSON.stringify(parts);
 }

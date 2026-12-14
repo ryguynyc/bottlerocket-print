@@ -134,18 +134,22 @@ def process(p):
                 flags.append("current front label photo shows the whole product, not a close-up: replaced")
         except Exception:  # noqa: BLE001
             pass
-    if not front and bottle and bottle["cand"]["boxes"] and not bottle["info"]["rotated"]:
-        box = C.keep_main(C.mask_of(bottle["cut"]))
+    if not front and bottle and bottle["cand"]["boxes"]:
+        # A straightened product: turn the cut-out and the text boxes the same way, so the label crop is upright too.
+        rot = bottle["info"]["rotated"]
+        cut = bottle["cut"].rotate(rot, resample=Image.BICUBIC, expand=True) if rot else bottle["cut"]
+        turn = lambda bs: C.rotate_boxes(bs, bottle["cut"].size, rot)
+        box = C.keep_main(C.mask_of(cut))
         # Ignore text on the neck/capsule when the body has text too (sparkling-wine style bottles).
-        bxs = bottle["cand"]["boxes"]
+        bxs = turn(bottle["cand"]["boxes"])
         body = [b for b in bxs if ((b[1] + b[3]) / 2 - box[1]) >= 0.35 * (box[3] - box[1])]
-        w = C.label_window(body or bxs, box, bottle["cut"].size)
-        named = [b for t, b in bottle["cand"].get("words", []) if S.hits(t, kws)]
+        w = C.label_window(body or bxs, box, cut.size)
+        named = [b for t, b in zip([t for t, _ in bottle["cand"].get("words", [])], turn([b for _, b in bottle["cand"].get("words", [])])) if S.hits(t, kws)]
         if w and not body and named and all(((b[1] + b[3]) / 2 - box[1]) < 0.35 * (box[3] - box[1]) for b in named):
             flags.append("label name found only on the neck; no front label close-up")
             w = None
         if w:
-            front = {"img": C.front_slot_from_window(bottle["cut"], w), "src": bottle["cand"]["url"], "how": "cropped from the product photo around the label name"}
+            front = {"img": C.front_slot_from_window(cut, w), "src": bottle["cand"]["url"], "how": "cropped from the product photo around the label name"}
     if not front:
         closeups = [c for c in cands if not c["back"] and c["hits"] and c is not (bottle or {}).get("cand") and c["boxes"]]
         for c in closeups:
@@ -160,7 +164,7 @@ def process(p):
             except Exception:  # noqa: BLE001
                 pass
     if not front:
-        flags.append("no front label close-up (no readable label text)")
+        flags.append("no front label close-up (no label text found on the product photo)")
 
     # ── Slot 3: back label: a real photo, else a panel from the maker's page text, checked word for word ──
     back, remove_back = None, False

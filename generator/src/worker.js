@@ -19,7 +19,7 @@ export default {
   async fetch(request, env) {
     if (request.method === "OPTIONS") return new Response(null, { headers: CORS });
     if (request.method === "GET") {
-      return json({ ok: true, service: "bottlerocket-generator", configured: Boolean(env.GENERATOR_API_KEY && env.SHOPIFY_CLIENT_SECRET), images: Boolean(env.REPLICATE_API_TOKEN) });
+      return json({ ok: true, service: "bottlerocket-generator", configured: Boolean(env.GENERATOR_API_KEY && env.SHOPIFY_CLIENT_SECRET), images: Boolean(env.REPLICATE_API_TOKEN), photos_on_save: Boolean(env.GH_DISPATCH_TOKEN) });
     }
     if (request.method !== "POST") return json({ status: "error", message: "Method not allowed" }, 405);
 
@@ -36,6 +36,20 @@ export default {
       } catch (e) {
         return json({ status: "error", message: String(e.message || e).slice(0, 300) }, 502);
       }
+    }
+    if (path === "/photos") {
+      // Start the 5-photo job for one product right away (instead of waiting for the 10-minute schedule).
+      let b;
+      try { b = await request.json(); } catch { return json({ status: "error", message: "Bad JSON" }, 400); }
+      const handle = String(b.handle || "");
+      if (!/^[a-z0-9][a-z0-9-]{0,254}$/.test(handle)) return json({ status: "error", message: "Bad handle" }, 400);
+      if (!env.GH_DISPATCH_TOKEN) return json({ status: "success", started: false, reason: "no GitHub token: the 10-minute schedule picks it up" });
+      const r = await fetch("https://api.github.com/repos/ryguynyc/bottlerocket-print/actions/workflows/photos.yml/dispatches", {
+        method: "POST",
+        headers: { authorization: `Bearer ${env.GH_DISPATCH_TOKEN}`, accept: "application/vnd.github+json", "user-agent": "bottlerocket-generator", "content-type": "application/json" },
+        body: JSON.stringify({ ref: "main", inputs: { mode: "batch", handles: handle } }),
+      });
+      return json({ status: "success", started: r.status === 204, ...(r.status === 204 ? {} : { reason: `GitHub answered ${r.status}` }) });
     }
     if (path === "/images") {
       let b;

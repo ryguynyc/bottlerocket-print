@@ -1,5 +1,6 @@
-"""Origin maps in the store's style: the country (or the region, when one is given and known) as one flat
-shape in the category colour, the name in white Bebas Neue caps on it, 1440 wide on transparent.
+"""Origin maps, one style for every product (RyanG: "I want it to be congruent"): a 2000 white square, the country
+(or the US state for American products) as one flat shape in the category colour, fitted to the same box on every
+map, and one horizontal Bebas Neue label in the same colour, always centred below it ("REGION, COUNTRY").
 Colours were sampled from the existing migration maps (files *__<palette>.png); RTD is the left-to-right
 rainbow of the other category colours. Shapes come from Natural Earth (public domain)."""
 import json
@@ -25,7 +26,6 @@ RTD_STOPS = [(86, 14, 120), (185, 27, 141), (140, 209, 0), (27, 187, 255), (255,
 ALIASES = {"usa": "united states of america", "us": "united states of america", "united states": "united states of america",
            "uk": "united kingdom", "england": "united kingdom", "scotland": "united kingdom", "wales": "united kingdom",
            "czech republic": "czechia", "holland": "netherlands", "the netherlands": "netherlands"}
-W, H = 1440, 1080
 
 
 def _get(name, url):
@@ -49,7 +49,7 @@ _DATA = {}
 
 def _features(kind):
     if kind not in _DATA:
-        name = {"countries": "ne_50m_admin_0_countries.geojson", "admin1": "ne_10m_admin_1_states_provinces.geojson"}[kind]
+        name = {"countries": "ne_50m_admin_0_countries.geojson", "admin1": "ne_50m_admin_1_states_provinces_lakes.geojson"}[kind]
         with open(_get(name, NE + name)) as fh:
             _DATA[kind] = json.load(fh)["features"]
     return _DATA[kind]
@@ -99,73 +99,67 @@ def _main_parts(rings):
     for r in rings[1:]:
         if _area(r) < 0.002 * _area(big):
             continue
+        if min(y for _, y in r) > 74 and by1 < 74:  # polar islands (Svalbard) far above the mainland
+            continue
         cx, cy = sum(x for x, _ in r) / len(r), sum(y for _, y in r) / len(r)
         dx = max(bx0 - cx, 0, cx - bx1)
         dy = max(by0 - cy, 0, cy - by1)
-        if math.hypot(dx, dy) <= 0.6 * diag:
+        # Far-off parts (Svalbard, Alaska, Okinawa) only stay when they are big; near islands stay.
+        gap = math.hypot(dx, dy)
+        if gap <= 0.12 * diag or (gap <= 0.4 * diag and _area(r) > 0.15 * _area(big)):
             keep.append(r)
     return keep
 
 
-def _fill(size, rings, palette):
-    """Mask and colour layer for the shape, projected (equirectangular, x scaled by cos(latitude)), fitted in 1000x760."""
+SQ = 2000
+BOX = (250, 170, 1750, 1470)  # every shape is fitted into this box (1500 x 1300), centred
+LABEL_Y = 1640                # label centre line, the same on every map
+LABEL_SIZE = 190              # Bebas Neue px; shrinks only when a long name would pass 1800 wide
+US_NAMES = {"united states", "united states of america", "usa", "us"}
+
+
+def _shape_mask(rings):
     lat0 = sum(y for r in rings for _, y in r) / sum(len(r) for r in rings)
     k = math.cos(math.radians(lat0))
     pts = [[(x * k, -y) for x, y in r] for r in rings]
     xs = [x for r in pts for x, _ in r]
     ys = [y for r in pts for _, y in r]
-    sc = min(1000 / (max(xs) - min(xs)), 760 / (max(ys) - min(ys)))
-    ox = (W - (max(xs) - min(xs)) * sc) / 2 - min(xs) * sc
-    oy = (H - (max(ys) - min(ys)) * sc) / 2 - min(ys) * sc
-    mask = Image.new("L", size, 0)
+    bw, bh = BOX[2] - BOX[0], BOX[3] - BOX[1]
+    sc = min(bw / (max(xs) - min(xs)), bh / (max(ys) - min(ys)))
+    ox = BOX[0] + (bw - (max(xs) - min(xs)) * sc) / 2 - min(xs) * sc
+    oy = BOX[1] + (bh - (max(ys) - min(ys)) * sc) / 2 - min(ys) * sc
+    mask = Image.new("L", (SQ, SQ), 0)
     d = ImageDraw.Draw(mask)
     for r in pts:
         d.polygon([(x * sc + ox, y * sc + oy) for x, y in r], fill=255)
-    if palette == "rtd":
-        box = mask.getbbox()
-        grad = Image.new("RGB", size)
-        g = ImageDraw.Draw(grad)
-        for x in range(size[0]):
-            t = min(max((x - box[0]) / max(1, box[2] - box[0]), 0), 1) * (len(RTD_STOPS) - 1)
-            i = min(int(t), len(RTD_STOPS) - 2)
-            f = t - i
-            c = tuple(round(a + (b - a) * f) for a, b in zip(RTD_STOPS[i], RTD_STOPS[i + 1]))
-            g.line((x, 0, x, size[1]), fill=c)
-        color = grad
-    else:
-        color = Image.new("RGB", size, PALETTE.get(palette, PALETTE["red_wine"]))
-    return mask, color
+    return mask
 
 
-def _place_label(mask, text):
-    """Largest Bebas Neue size whose text box fits fully inside the shape (horizontal), searched on a grid."""
-    font_path = _get("BebasNeue-Regular.ttf", FONT_URL)
-    m = np.asarray(mask) > 0
-    ys, xs = np.where(m)
-    cx, cy = xs.mean(), ys.mean()
-    for size in range(150, 35, -6):
-        font = ImageFont.truetype(font_path, size)
-        x0, y0, x1, y1 = font.getbbox(text)
-        tw, th = x1 - x0, y1 - y0
-        pad = int(size * 0.18)
-        best = None
-        for py in range(0, mask.height - th, 12):
-            for px in range(0, mask.width - tw, 12):
-                a, b, c, d_ = px - pad, py - pad, px + tw + pad, py + th + pad
-                if a < 0 or b < 0 or c >= mask.width or d_ >= mask.height:
-                    continue
-                if m[b, a] and m[b, c] and m[d_, a] and m[d_, c] and m[b:d_:6, a:c:6].all():
-                    dist = (px + tw / 2 - cx) ** 2 + (py + th / 2 - cy) ** 2
-                    if best is None or dist < best[0]:
-                        best = (dist, px - x0, py - y0)
-        if best:
-            return font, best[1], best[2]
-    return None
+def _colour_layer(palette, box):
+    if palette != "rtd":
+        return Image.new("RGB", (SQ, SQ), PALETTE.get(palette, PALETTE["red_wine"]))
+    grad = Image.new("RGB", (SQ, SQ))
+    g = ImageDraw.Draw(grad)
+    for x in range(SQ):
+        t = min(max((x - box[0]) / max(1, box[2] - box[0]), 0), 1) * (len(RTD_STOPS) - 1)
+        i = min(int(t), len(RTD_STOPS) - 2)
+        f = t - i
+        g.line((x, 0, x, SQ), fill=tuple(round(a + (b - a) * f) for a, b in zip(RTD_STOPS[i], RTD_STOPS[i + 1])))
+    return grad
+
+
+def label_text(origin):
+    """REGION, COUNTRY (US: STATE, USA); just COUNTRY when there's no region."""
+    country = origin[0].strip()
+    us = _key(country) in US_NAMES
+    cname = "USA" if us else country
+    region = next((r.strip() for r in origin[1:] if r and "/" not in r), "")
+    return (f"{region}, {cname}" if region else cname).upper()
 
 
 def draw_map(origin, palette):
-    """origin: list like ["United States", "California"]. Returns (RGBA image 1440x1080, what it shows) or raises ValueError."""
-    origin = [o for o in (origin or []) if o and str(o).strip()]
+    """origin: list like ["United States", "California", "Lodi"]. Returns (RGB 2000x2000 image, what it shows) or raises ValueError."""
+    origin = [str(o).strip() for o in (origin or []) if o and str(o).strip()]
     if not origin:
         raise ValueError("no origin on the product")
     if "/" in origin[0]:
@@ -173,21 +167,24 @@ def draw_map(origin, palette):
     country = find_country(origin[0])
     if not country:
         raise ValueError(f'country "{origin[0]}" not found in Natural Earth')
-    shape, label = country, origin[0]
-    for reg in origin[1:]:
-        if "/" in reg:
+    shape, shows = country, origin[0]
+    if _key(origin[0]) in US_NAMES and len(origin) > 1:
+        st = find_region(country, origin[1])
+        if st:
+            shape, shows = st, f"{origin[1]} (state)"
+    mask = _shape_mask(_main_parts(_rings(shape["geometry"])))
+    text = label_text(origin)
+    font_path = _get("BebasNeue-Regular.ttf", FONT_URL)
+    size = LABEL_SIZE
+    while True:
+        font = ImageFont.truetype(font_path, size)
+        x0, y0, x1, y1 = font.getbbox(text)
+        if x1 - x0 <= 1800 or size <= 90:
             break
-        f = find_region(country, reg)
-        if f:
-            shape, label = f, reg
-            break
-    rings = _main_parts(_rings(shape["geometry"]))
-    mask, color = _fill((W, H), rings, palette)
-    out = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    out.paste(color, (0, 0), mask)
-    text = label.upper()
-    placed = _place_label(mask, text)
-    if placed:
-        font, x, y = placed
-        ImageDraw.Draw(out).text((x, y), text, font=font, fill=(255, 255, 255, 255))
-    return out, label
+        size -= 6
+    tmask = Image.new("L", (SQ, SQ), 0)
+    ImageDraw.Draw(tmask).text(((SQ - (x1 - x0)) / 2 - x0, LABEL_Y - (y1 + y0) / 2), text, font=font, fill=255)
+    both = Image.fromarray(np.maximum(np.asarray(mask), np.asarray(tmask)))
+    out = Image.new("RGB", (SQ, SQ), (255, 255, 255))
+    out.paste(_colour_layer(palette, mask.getbbox()), (0, 0), both)
+    return out, f"{shows}, labelled {text}"

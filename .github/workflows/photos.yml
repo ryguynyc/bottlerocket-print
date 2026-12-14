@@ -6,7 +6,7 @@ on:
         description: "Up to 10 product handles (space or comma separated), for mode batch"
         required: false
       mode:
-        description: "batch, check (tag Needs photos) or report (check + CSV with OCR of back labels)"
+        description: "batch, maps (redraw only the origin map, adds it to the review), check (tag Needs photos) or report (check + CSV with OCR of back labels)"
         required: false
         default: batch
   push:
@@ -14,7 +14,7 @@ on:
   pull_request:
     paths: ["photos/**"]
   schedule:
-    - cron: "17 * * * *"   # hourly: new products into the review queue
+    - cron: "*/10 * * * *" # every 10 minutes: generated (photos-queue) and new products into the review queue
     - cron: "41 9 * * 1"   # Mondays: tag off-standard products "Needs photos"
 concurrency: { group: "photos-${{ github.event_name }}", cancel-in-progress: false }
 jobs:
@@ -33,12 +33,14 @@ jobs:
       - run: pip install -q pillow numpy requests
       - run: python test_photos.py
       - name: Batch
-        if: (github.event_name == 'workflow_dispatch' && inputs.mode == 'batch') || github.event_name == 'push'
+        if: (github.event_name == 'workflow_dispatch' && (inputs.mode == 'batch' || inputs.mode == 'maps')) || github.event_name == 'push'
         run: |
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then H="${{ inputs.handles }}"; else H=$(grep -v '^#' batch.txt | tr '\n' ' '); fi
-          python run.py batch $H
+          # batch.txt: one handle per line, # lines ignored; a line "mode: maps" redraws only the origin maps
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then H="${{ inputs.handles }}"; M="${{ inputs.mode }}"
+          else H=$(grep -v -e '^#' -e '^mode:' batch.txt | tr '\n' ' '); M=$(grep -m1 '^mode:' batch.txt | cut -d: -f2 | tr -d ' '); fi
+          python run.py ${M:-batch} $H
       - name: New products
-        if: github.event_name == 'schedule' && github.event.schedule == '17 * * * *'
+        if: github.event_name == 'schedule' && github.event.schedule == '*/10 * * * *'
         run: python run.py new
       - name: Weekly check
         if: github.event_name == 'schedule' && github.event.schedule == '41 9 * * 1'

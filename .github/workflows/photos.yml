@@ -14,7 +14,7 @@ on:
   pull_request:
     paths: ["photos/**"]
   schedule:
-    - cron: "17 * * * *"   # hourly: new products into the review queue
+    - cron: "*/10 * * * *" # every 10 minutes: generated (photos-queue) and new products into the review queue
     - cron: "41 9 * * 1"   # Mondays: tag off-standard products "Needs photos"
 concurrency: { group: "photos-${{ github.event_name }}", cancel-in-progress: false }
 jobs:
@@ -40,7 +40,7 @@ jobs:
           else H=$(grep -v -e '^#' -e '^mode:' batch.txt | tr '\n' ' '); M=$(grep -m1 '^mode:' batch.txt | cut -d: -f2 | tr -d ' '); fi
           python run.py ${M:-batch} $H
       - name: New products
-        if: github.event_name == 'schedule' && github.event.schedule == '17 * * * *'
+        if: github.event_name == 'schedule' && github.event.schedule == '*/10 * * * *'
         run: python run.py new
       - name: Weekly check
         if: github.event_name == 'schedule' && github.event.schedule == '41 9 * * 1'

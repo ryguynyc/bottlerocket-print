@@ -287,10 +287,12 @@ def main():
         return weekly_check(report=True)
     if mode == "new":
         since = (dt.datetime.utcnow() - dt.timedelta(hours=3)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        # Products made in the last 20 minutes are usually still being generated (Save adds photos-queue): wait for that.
+        until = (dt.datetime.utcnow() - dt.timedelta(minutes=20)).strftime("%Y-%m-%dT%H:%M:%SZ")
         # Products the generator just filled (tag photos-queue, re-run even if already in review: the maker page may be new),
         # then products created in the last 3 hours. At most 10 an hour (Replicate's rate limit).
         queued = S.products("tag:photos-queue")
-        fresh = [p for p in S.products(f"created_at:>'{since}'") if "photo-review" not in p["tags"] and p["id"] not in {q["id"] for q in queued}]
+        fresh = [p for p in S.products(f"created_at:>'{since}' AND created_at:<'{until}'") if "photo-review" not in p["tags"] and p["id"] not in {q["id"] for q in queued}]
         items = (queued + fresh)[:10]
     else:
         handles = [h.strip() for a in sys.argv[2:] for h in a.replace(",", " ").split() if h.strip()]

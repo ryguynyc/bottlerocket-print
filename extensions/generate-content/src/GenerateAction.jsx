@@ -141,12 +141,14 @@ function Extension() {
       const existing = (product?.media?.nodes || []).filter((m) => !/origin map/i.test(m?.alt || '')).map((m) => m?.image?.url).filter(Boolean);
       const found = imageChoices(json);
       const all = [...new Set([...existing, ...found])].slice(0, 10);
-      setImages(all);
+      // Photos are no longer picked here: Save queues the product (tag photos-queue) and the photo job builds the
+      // 5-photo standard set (bottle on white, front label, back label / nutrition panel, origin map) into Photo review.
+      void all;
+      setImages([]);
       setSlots({product: '', label: '', back: ''});
       setHints({});
       setPhotoNote('');
       setStep('review');
-      checking.current = sortPhotos(all, productKeywords(product?.title, url.trim() || json.discovered_url || '', product?.vendor));
     } catch (e) {
       setError(String(e.message || e));
       setStep('form');
@@ -351,7 +353,7 @@ function Extension() {
   else if (step === 'form') primary = <s-button slot="primary-action" variant="primary" disabled={!name.trim()} onClick={() => generate()}>Generate</s-button>;
   if (step === 'generating') primary = <s-button slot="primary-action" variant="primary" loading>Generating…</s-button>;
   if (step === 'review' || step === 'saving') {
-    primary = <s-button slot="primary-action" variant="primary" loading={step === 'saving'} disabled={!tickedCount && !checkingPhotos} onClick={save}>{checkingPhotos && !photoCount ? 'Save (photos still being checked)' : `Save ${tickedCount} to product`}</s-button>;
+    primary = <s-button slot="primary-action" variant="primary" loading={step === 'saving'} onClick={save}>{tickedCount ? `Save ${tickedCount} to product and make photos` : 'Make the standard photos'}</s-button>;
   }
   if (step === 'done') primary = <s-button slot="primary-action" variant="primary" onClick={close}>Done</s-button>;
 
@@ -398,6 +400,7 @@ function Extension() {
                 {warnings.map(([g, v]) => <s-paragraph key={g}>{g}: {String(v)}</s-paragraph>)}
               </s-banner>
             )}
+            <s-banner tone="info" heading="Photos">After you save, the standard photo set is made automatically: the bottle on white, a front-label close-up, the back label or a nutrition panel from the maker's facts, and the origin map. It appears in the Photo review box on this product in about 10 to 20 minutes, and nothing goes live until you approve it there.</s-banner>
             {!fields.length && <s-text>Nothing new: everything the generator found matches what's already on the product.</s-text>}
             {fields.length > 0 && <s-text color="subdued">Ticked fields will be saved. Fields that already have content are unticked; tick them to replace.</s-text>}
             {fields.map((f) => (
@@ -453,7 +456,7 @@ function Extension() {
 
         {step === 'done' && (
           <s-banner tone="success" heading="Saved">
-            {saved} item{saved === 1 ? '' : 's'} saved to this product. {isNew ? 'It is a draft: add stock and make it active when ready.' : 'Refresh the page to see them.'}
+            {saved} item{saved === 1 ? '' : 's'} saved to this product. {isNew ? 'It is a draft: add stock and make it active when ready.' : 'Refresh the page to see them.'} The standard photos will be in this product's Photo review box in about 10 to 20 minutes.
             {isNew && productId ? <s-link href={`shopify://admin/products/${productId.split('/').pop()}`}>Open the new product</s-link> : null}
           </s-banner>
         )}

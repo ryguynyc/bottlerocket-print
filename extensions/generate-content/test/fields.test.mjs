@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildFields, buildSave, imageChoices, descriptionToHtml, composeDescription, mapTags, styleTag, paletteFor, originRaw, photoHints, freshReview, applyLabelAbv } from '../src/fields.js';
+import { buildFields, buildSave, imageChoices, descriptionToHtml, composeDescription, mapTags, styleTag, paletteFor, originRaw, photoHints, freshReview, applyLabelAbv, cleanUrl, packNote } from '../src/fields.js';
 
 const result = {
   data: {
@@ -146,4 +146,16 @@ test('the bottle label ABV wins over the site', () => {
   assert.equal(added[0].value, '<0.5%');
   assert.equal(applyLabelAbv([], { metafields: { abv: '<0.5%' } }, { value: '<0.5%', quote: '' }).length, 0);
   assert.deepEqual(applyLabelAbv(site, null, null), site);
+});
+
+test('sparkling rosé gets the Sparkling tag', () => {
+  assert.equal(styleTag('Wine Proxy', [], 'Pale pink', 'carbonated A dry sparkling rosé'), 'Sparkling');
+  assert.equal(styleTag('Wine Proxy', [], 'Pale pink', 'still'), 'Rose');
+});
+
+test('maker links lose ?variant= and flag a pack size', () => {
+  assert.equal(cleanUrl('https://woodys.wine/products/woodys-mini-rose-187ml-24-pack?variant=488280484'), 'https://woodys.wine/products/woodys-mini-rose-187ml-24-pack');
+  assert.match(packNote('https://woodys.wine/products/woodys-mini-rose-187ml-24-pack', "Woody's Rose"), /24-pack/);
+  assert.equal(packNote('https://x.com/products/ipa-6-pack', 'IPA 6-Pack'), '');
+  assert.equal(packNote('https://x.com/products/ipa', 'IPA'), '');
 });

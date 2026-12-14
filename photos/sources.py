@@ -485,3 +485,36 @@ def cross_check(p, mf):
         if a and b and abs(float(a[0]) - float(b[0])) >= 1:
             flags.append(f"calories differ: panel {cal}, product says {mf['calories']} (serving sizes may differ)")
     return flags
+
+
+# ── ABV from the bottle label (RyanG, Dec 14 2026: the label first; the maker's site only when the label shows no %) ──
+# Same rules as generator/src/abv.js: 0 -> "0.0%", under 0.5 (or "<", "less than", "0-0.5") -> "<0.5%", else as stated.
+_LT = r"(<|≤|less than|under|below|max(?:imum)?\.?|(?:does )?not (?:exceed|more than)|not exceeding|up to|0(?:[.,]0+)?\s*[–—-]\s*)?"
+_NUM = r"(\d{1,2}(?:[.,]\d{1,3})?)"
+_UNIT = r"(?:abv|alc(?:ohol)?\.?(?:\s*(?:/|by)\s*vol(?:ume)?\.?)?|vol\.?)"
+_ABV_RES = [re.compile(_LT + r"\s*" + _NUM + r"\s*%\s*" + _UNIT, re.I),
+            re.compile(r"(?:abv|alcohol(?:\s+content)?|alc\.?\s*/?\s*vol\.?)\s*[:\-]?\s*" + _LT + r"\s*" + _NUM + r"\s*%", re.I)]
+
+
+def normalize_abv(less_than, n):
+    try:
+        v = float(str(n).replace(",", "."))
+    except ValueError:
+        return ""
+    if v == 0 and not less_than:
+        return "0.0%"
+    if v < 0.5 or (less_than and v <= 0.5):
+        return "<0.5%"
+    return str(n).replace(",", ".") + "%"
+
+
+def label_abv(text):
+    """First ABV figure printed on a label photo's text: {"value", "quote"} or None (words alone don't count here)."""
+    best = None
+    for rx in _ABV_RES:
+        m = rx.search(text or "")
+        if m:
+            v = normalize_abv(m.group(1), m.group(2))
+            if v and (best is None or m.start() < best[0]):
+                best = (m.start(), v, text[max(0, m.start() - 20): m.end() + 10].strip())
+    return {"value": best[1], "quote": best[2]} if best else None

@@ -360,3 +360,18 @@ export function freshReview(value, since) {
     return r?.slots && Date.parse(r.created) >= since - 60_000 ? r : null;
   } catch { return null; }
 }
+
+/** RyanG (Dec 14): ABV follows the bottle label; the maker's site only when the label shows no %. */
+export function applyLabelAbv(fields = [], product = null, abv = null) {
+  if (!abv?.value) return fields;
+  const current = product?.metafields?.abv || '';
+  const note = `From the bottle label: "${String(abv.quote || '').slice(0, 100)}" (the label wins over the maker's site)`;
+  const i = fields.findIndex((f) => f.id === 'mf:abv');
+  if (i >= 0) {
+    const f = fields[i];
+    if (f.value === abv.value) return fields.map((x, j) => (j === i ? {...x, note} : x));
+    return fields.map((x, j) => (j === i ? {...x, value: abv.value, raw: abv.value, note, flagged: false, checked: abv.value !== current} : x));
+  }
+  if (current === abv.value) return fields;
+  return [...fields, {id: 'mf:abv', label: 'ABV', kind: 'metafield', key: 'abv', type: 'single_line_text_field', current, value: abv.value, raw: abv.value, note, flagged: false, checked: true}];
+}

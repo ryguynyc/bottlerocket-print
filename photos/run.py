@@ -232,8 +232,20 @@ def process(p):
     elif map_slot:
         flags.append(map_slot["note"])
 
+    # ── ABV printed on the bottle (label first, the site only when the label shows no %): back labels, then the other photos ──
+    label = None
+    for c in sorted(cands, key=lambda c: 0 if c["back"] else 1):
+        label = S.label_abv(c["text"])
+        if label:
+            label["source"] = c["url"]
+            break
+    if label and p["mf"].get("abv") and p["mf"]["abv"] != label["value"]:
+        flags.append(f"ABV on the bottle label is {label['value']} (\"{label['quote'][:60]}\"), the product says {p['mf']['abv']}")
+
     # ── Store the new photos in Files (not on the product) and queue them for review ──
     review = {"version": 1, "created": dt.datetime.utcnow().isoformat(timespec="seconds") + "Z", "slots": {}, "flags": flags}
+    if label:
+        review["abv"] = label
     items = {"bottle": bottle, "front": front, "back": back, "panel": panel_slot, "map": map_slot}
     for key, alt in SLOTS:
         item = items[key]

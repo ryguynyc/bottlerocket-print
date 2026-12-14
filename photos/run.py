@@ -263,7 +263,11 @@ def main():
         return weekly_check(report=True)
     if mode == "new":
         since = (dt.datetime.utcnow() - dt.timedelta(hours=3)).strftime("%Y-%m-%dT%H:%M:%SZ")
-        items = [p for p in S.products(f"created_at:>'{since}'") if "photo-review" not in p["tags"]]
+        # Products the generator just filled (tag photos-queue, re-run even if already in review: the maker page may be new),
+        # then products created in the last 3 hours. At most 10 an hour (Replicate's rate limit).
+        queued = S.products("tag:photos-queue")
+        fresh = [p for p in S.products(f"created_at:>'{since}'") if "photo-review" not in p["tags"] and p["id"] not in {q["id"] for q in queued}]
+        items = (queued + fresh)[:10]
     else:
         handles = [h.strip() for a in sys.argv[2:] for h in a.replace(",", " ").split() if h.strip()]
         items = []
@@ -281,6 +285,8 @@ def main():
             line = f"{p['title']}: {got}" + (f" | {'; '.join(r['flags'])}" if r["flags"] else "")
             print(f"::notice title={p['handle']}::{line[:900]}")
             summary.append(line)
+            if "photos-queue" in p["tags"]:
+                S.set_tag(p["id"], "photos-queue", False)
         except Exception as e:  # noqa: BLE001
             traceback.print_exc()
             print(f"::error title={p['handle']}::{str(e)[:400]}")
@@ -338,6 +344,13 @@ def weekly_check(report=False):
             S.set_tag(p["id"], "Needs photos", bad)
             n += 1
     print(f"::notice::Photo check: {sum(1 for r in rows if r[3])} of {len(rows)} active products off-standard; {n} tags changed")
+    # Breakdown by kind of problem (numbers and sizes stripped), so the summary is readable without the CSV.
+    import collections
+    kinds = collections.Counter()
+    for r in rows:
+        for prob in {re.sub(r"\d+x\d+", "WxH", re.sub(r"^\d+ ", "", x)) for x in r[3].split("; ") if x}:
+            kinds[prob] += 1
+    print("::notice title=Photo check by problem::" + " | ".join(f"{k}: {v}" for k, v in kinds.most_common(25)))
     if report:
         import csv
         import os

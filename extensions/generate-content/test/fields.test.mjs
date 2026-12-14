@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildFields, buildSave, imageChoices, descriptionToHtml, composeDescription, mapTags } from '../src/fields.js';
+import { buildFields, buildSave, imageChoices, descriptionToHtml, composeDescription, mapTags, styleTag, paletteFor } from '../src/fields.js';
 
 const result = {
   data: {
@@ -53,7 +53,7 @@ test('save variables only include ticked fields', () => {
   assert.ok(!save.product.metafields.some((m) => m.key === 'calories'));
   assert.ok(!save.product.metafields.some((m) => m.key === 'eyes'));
   assert.ok(save.product.metafields.some((m) => m.key === 'brand_url' && m.type === 'url'));
-  assert.deepEqual(tags, ['mood:bitter-is-better', 'country:United States']);
+  assert.deepEqual(tags, ['mood:bitter-is-better', 'country:United States', 'photos-queue']);
   assert.equal(save.media[0].mediaContentType, 'IMAGE');
 });
 
@@ -93,4 +93,19 @@ test('ABV from the bridge is offered like any other field', async () => {
   const {buildFields} = await import('../src/fields.js');
   const f = buildFields({metafields: {}, tags: []}, {data: {product_abv_proof: '<0.5%'}, field_notes: {abv_class: 'From the maker: "<0.5% ABV"'}}).find((x) => x.id === 'mf:abv');
   assert.ok(f && f.checked && /From the maker/.test(f.note));
+});
+
+test('category tag and colour follow the store', () => {
+  assert.equal(styleTag('Wine', [], 'Deep ruby Newblood Red'), 'Red');
+  assert.equal(styleTag('Wine Proxy', [], 'Pale salmon pink'), 'Rose');
+  assert.equal(styleTag('Wine', [], 'Pale straw, sparkling brut'), 'Sparkling');
+  assert.equal(styleTag('Wine', ['White'], 'ruby'), '');
+  assert.equal(styleTag('Ready-to-Drink', [], ''), 'Ready-To-Drink');
+  assert.equal(styleTag('Spirits', [], 'amber'), '');
+  assert.equal(paletteFor('Wine', ['Red'], ''), 'red_wine');
+  assert.equal(paletteFor('Wine', ['Sparkling'], 'Oddbird Rosé'), 'rose');
+  assert.equal(paletteFor('Wine Proxy', ['White'], ''), 'white_wine');
+  assert.equal(paletteFor('Tea', [], ''), 'tea_kombucha');
+  assert.equal(paletteFor('Mixers', [], ''), 'rtd');
+  assert.equal(paletteFor('Beer', [], ''), 'beer');
 });

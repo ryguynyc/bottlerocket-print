@@ -1,0 +1,12 @@
+api_version = "2026-10"
+
+[[extensions]]
+name = "Ordering by the case"
+handle = "case-ordering"
+type = "ui_extension"
+
+# Product page card: Unit, Qty per Unit, Unit cost, Cost per bottle, case UPC, supplier
+# (brdry.order_* metafields), used by Receive delivery.
+[[extensions.targeting]]
+module = "./src/OrderingBlock.jsx"
+target = "admin.product-details.block.render"

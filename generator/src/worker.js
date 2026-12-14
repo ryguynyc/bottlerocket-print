@@ -7,6 +7,7 @@ import { applyMakerAbv, pageText } from "./abv.js";
 import { applyMakerWarnings } from "./warnings.js";
 import { mismatchName, sameProduct } from "./match.js";
 import { cleanHints } from "./photohints.js";
+import { applyPressCheck, firstUrl } from "./press.js";
 import { processImage, uploadImage } from "./images.js";
 
 const CORS = {
@@ -108,6 +109,16 @@ export default {
           if (p.ok) { makerText = pageText(await p.text()); makerRead = true; }
         } catch { /* left blank below */ }
       }
+      // Press quote: kept only when its words are on the maker's page or the press link.
+      let pressText = "";
+      const pressUrl = firstUrl(out.data?.product_Press);
+      if (pressUrl) {
+        try {
+          const p = await fetch(pressUrl, { headers: { "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36" }, signal: AbortSignal.timeout(10_000) });
+          if (p.ok) pressText = pageText(await p.text());
+        } catch { /* not found below */ }
+      }
+      applyPressCheck(out, [makerText, pressText]);
       return json(applyMakerWarnings(applyMakerAbv(out, makerText, makerRead), makerText, makerRead));
     } catch (e) {
       return json({ status: "error", message: `Generator didn't answer: ${String(e).slice(0, 200)}` }, 502);

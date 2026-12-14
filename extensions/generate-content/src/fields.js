@@ -48,12 +48,14 @@ export function mapTags(suggested, country) {
  * Returns '' when the product already has one or the type needs none.
  */
 const WINE_TAGS = ['red', 'white', 'rose', 'rosé', 'sparkling'];
-export function styleTag(productType = '', tags = [], text = '') {
+export function styleTag(productType = '', tags = [], text = '', fizzText = '') {
   const have = new Set(tags.map((t) => t.toLowerCase()));
   const type = productType.toLowerCase();
   if (type === 'ready-to-drink') return have.has('ready-to-drink') ? '' : 'Ready-To-Drink';
   if (!/^wine( proxy)?$/.test(type) || WINE_TAGS.some((t) => have.has(t))) return '';
   const t = text.toLowerCase();
+  // Sparkling first: the store tags sparkling rosés and whites "Sparkling" (Cash Back rate, Sparkling collection).
+  if (/sparkling|\bbrut\b|\bfizz|prosecco|\bcava\b|champagne|p[eé]tillant|spumante|carbonated|\bbubbles\b/.test(`${t} ${fizzText.toLowerCase()}`)) return 'Sparkling';
   if (/\bros[eé]\b|pink|salmon|blush/.test(t)) return 'Rose';
   if (/\bred\b|ruby|garnet|purple|crimson|plum colou?r/.test(t)) return 'Red';
   if (/sparkling|\bbrut\b|fizz|bubbl|prosecco|cava|champagne|spritz/.test(t)) return 'Sparkling';
@@ -199,7 +201,11 @@ export function buildFields(product, result) {
   const recipes = isUrl(d.product_Recipes) ? String(d.product_Recipes).trim() : firstUrl(d.product_Recipes);
   if (recipes) push({ id: 'mf:recipes', label: 'Recipes link', kind: 'metafield', key: 'recipes', type: 'url', current: mf.recipes || '', value: recipes, raw: recipes, note: notes.recipes || '' });
   if (isUrl(d.url_key_Text)) {
-    push({ id: 'mf:brand_url', label: 'Brand page link', kind: 'metafield', key: 'brand_url', type: 'url', current: mf.brand_url || '', value: String(d.url_key_Text).trim(), raw: String(d.url_key_Text).trim(), note: result?.discovery_note || '' });
+    const link = cleanUrl(d.url_key_Text);
+    const pack = packNote(link, product?.title || '');
+    push({ id: 'mf:brand_url', label: 'Brand page link', kind: 'metafield', key: 'brand_url', type: 'url', current: mf.brand_url || '', value: link, raw: link,
+      note: [result?.discovery_note, pack].filter(Boolean).join(' · ') });
+    if (pack) out[out.length - 1].flagged = true;
   }
 
   const have = new Set((product?.tags || []).map((t) => t.toLowerCase()));
@@ -212,7 +218,8 @@ export function buildFields(product, result) {
     out.push({ id: 'tags', label: 'Add tags (moods, diet, country)', kind: 'tags', current: (product?.tags || []).join(', '), value: newTags.join(', '), tags: newTags, note: '', flagged: false, checked: true });
   }
   const colourText = [d.eyes, d.description, product?.title].map(oneLine).join(' ');
-  const cat = styleTag(product?.productType || '', product?.tags || [], colourText);
+  const fizzText = [d.product_Identity_production_method, d.product_Closest_Analog, d.mouth, result?.page_title, d.url_key_Text].map(oneLine).join(' ');
+  const cat = styleTag(product?.productType || '', product?.tags || [], colourText, fizzText);
   if (cat) {
     out.push({ id: 'tags:category', label: 'Category tag', kind: 'tags', current: '', value: cat, tags: [cat],
       note: cat === 'Ready-To-Drink' ? '' : `Guessed from the colour words ("${oneLine(d.eyes) || oneLine(product?.title)}"): check it`, flagged: false, checked: true });
@@ -344,7 +351,7 @@ export function photoHints(fields = [], product = null, typedUrl = '') {
   const f = (id) => fields.find((x) => x.id === id);
   const mf = product?.metafields || {};
   const https = (u) => (/^https:\/\//i.test(String(u || '').trim()) ? String(u).trim() : '');
-  const brand_url = https(f('mf:brand_url')?.raw) || https(typedUrl) || https(mf.brand_url);
+  const brand_url = cleanUrl(https(f('mf:brand_url')?.raw) || https(typedUrl) || https(mf.brand_url));
   let origin = [];
   for (const o of fields.filter((x) => x.id === 'mf:origin').map((x) => x.raw).concat(mf.origin || '[]')) {
     try { const v = JSON.parse(o || '[]'); if (Array.isArray(v) && v.length) { origin = v; break; } } catch { /* next */ }
@@ -374,4 +381,17 @@ export function applyLabelAbv(fields = [], product = null, abv = null) {
   }
   if (current === abv.value) return fields;
   return [...fields, {id: 'mf:abv', label: 'ABV', kind: 'metafield', key: 'abv', type: 'single_line_text_field', current, value: abv.value, raw: abv.value, note, flagged: false, checked: true}];
+}
+
+/** Maker links without ?variant= and other query strings or #fragments. */
+export function cleanUrl(u = '') {
+  return String(u).trim().replace(/[?#].*$/, '');
+}
+
+/** The maker link is for a multi-pack the title doesn't mention: staff check the pack size (and the story's wording). */
+export function packNote(link = '', title = '') {
+  const m = String(link).toLowerCase().match(/(\d{1,3})[-_ ]?(?:pack|pk|ct|count)\b/);
+  if (!m || Number(m[1]) < 2) return '';
+  if (new RegExp(`\\b${m[1]}\\b|pack|case`, 'i').test(title)) return '';
+  return `This maker link is for a ${m[1]}-pack; check it's the pack size you sell (the story may say "${m[1]} bottles")`;
 }

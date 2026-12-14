@@ -220,6 +220,16 @@ def process(p):
             except Exception as e:  # noqa: BLE001
                 flags.append(f"origin map failed ({str(e)[:80]})")
             break
+    if not map_slot and not any(role(m["alt"]) == "origin map" for m in p["media"]):
+        # No map yet: draw one in the store's map style and the product's category colour.
+        try:
+            import maps
+            origin = json.loads(p["mf"].get("origin") or "[]")
+            drawn, shows = maps.draw_map(origin, p["mf"].get("palette") or "")
+            map_slot = {"img": C.map_slot(drawn), "src": f"drawn from brdry.origin ({', '.join(origin)}), Natural Earth shapes", "kept": False}
+            flags.append(f"origin map drawn: {shows} in the {p['mf'].get('palette') or 'default'} colour")
+        except Exception as e:  # noqa: BLE001
+            flags.append(f"no origin map: {str(e)[:120]}")
 
     # ── Store the new photos in Files (not on the product) and queue them for review ──
     review = {"version": 1, "created": dt.datetime.utcnow().isoformat(timespec="seconds") + "Z", "slots": {}, "flags": flags}

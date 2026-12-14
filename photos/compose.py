@@ -130,6 +130,28 @@ def front_slot_from_window(cutout, window):
     return canvas.resize((S, S), Image.LANCZOS)
 
 
+def contain(im, box=None, fit=1800):
+    """Crop to box (if given) and CONTAIN it on the 2000 white square: nothing of the crop is cut off."""
+    base = flat(im)
+    if box:
+        x0, y0, x1, y1 = [int(v) for v in box]
+        base = base.crop((max(0, x0), max(0, y0), min(base.width, x1), min(base.height, y1)))
+    sc = min(fit / base.width, fit / base.height)
+    base = base.resize((max(1, round(base.width * sc)), max(1, round(base.height * sc))), Image.LANCZOS)
+    canvas = Image.new("RGB", (S, S), "white")
+    canvas.paste(base, ((S - base.width) // 2, (S - base.height) // 2))
+    return canvas
+
+
+def label_box(boxes, product_box):
+    """The whole front label: full bottle width at the label, from the top of the label text to its bottom, plus a margin."""
+    px0, py0, px1, py1 = product_box
+    ph = py1 - py0
+    y0 = min(b[1] for b in boxes) - 0.06 * ph
+    y1 = max(b[3] for b in boxes) + 0.06 * ph
+    return (px0 - 0.02 * (px1 - px0), max(py0, y0), px1 + 0.02 * (px1 - px0), min(py1, y1))
+
+
 def front_slot_from_closeup(im):
     """Slot 2 from a photo that is already a label close-up: trim, centre-square crop, 2000."""
     base = flat(im)
@@ -169,7 +191,7 @@ def nutrition_box(words, size):
 def back_slot(im, words=None):
     """Slot 3 from a real back-label / nutrition image: whole panel, 100px margin."""
     base = flat(im)
-    nb = nutrition_box(words, base.size)
+    nb = None  # RyanG: show the WHOLE back label (no crop to the nutrition column)
     if nb:
         base = base.crop(nb)
         im = base
@@ -298,10 +320,15 @@ def _render_panel(p, width_units):
     for r in p.get("rows") or []:
         lab, val = r[0], r[1]
         ind = len(r) > 2 and r[2]
+        dv = r[3] if len(r) > 3 and r[3] else ""
         fo = _f("r", 34) if ind else _f("b", 34)
-        text(lab, fo, x=pad + (40 if ind else 0), right=val)
+        text(f"{lab}  {val}" if dv else lab, fo, x=pad + (40 if ind else 0), right=dv or val)
         t.line((pad, y - 6 * K, PW - pad, y - 6 * K), fill="black", width=2 * K)
     rule(10)
+    if p.get("notes"):
+        for line in _wrap(t, p["notes"], _f("r", 26), inner):
+            text(line, _f("r", 26))
+        rule(4)
     if p.get("ingredients"):
         for line in _wrap(t, "INGREDIENTS: " + p["ingredients"], _f("r", 30), inner):
             text(line, _f("r", 30))

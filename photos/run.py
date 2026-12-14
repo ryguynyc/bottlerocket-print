@@ -175,8 +175,7 @@ def process(p):
             if item["kind"] == "panel":
                 slot.update(quote=item["quote"][:400], checked=today)
         review["slots"][key] = slot
-    if review["slots"]:
-        S.set_review(p["id"], review)
+    S.set_review(p["id"], review)  # also when nothing was found, so the review screen shows why
     return review
 
 

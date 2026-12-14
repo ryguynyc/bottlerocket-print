@@ -47,7 +47,7 @@ function Block() {
           {slots.map((k) => (
             <s-stack key={k} direction="block" gap="small-200">
               {review.slots[k] ? <s-image src={review.slots[k].url} alt={SLOT_LABEL[k]} aspectRatio="1" objectFit="contain" borderRadius="base"></s-image> : <s-box padding="base" border="base" borderRadius="base"><s-text color="subdued">none</s-text></s-box>}
-              <s-text color="subdued">{SLOT_LABEL[k]}{review.slots[k]?.kind === 'panel' ? ' (from the maker\'s page)' : ''}</s-text>
+              <s-text color="subdued">{SLOT_LABEL[k]}{review.slots[k] ? (review.slots[k].kept ? ': kept, re-squared' : ': NEW') : ''}{review.slots[k]?.kind === 'panel' ? ' (from the maker\'s page)' : ''}</s-text>
             </s-stack>
           ))}
         </s-grid>

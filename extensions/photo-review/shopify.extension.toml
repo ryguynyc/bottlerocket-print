@@ -10,8 +10,3 @@ type = "ui_extension"
 [[extensions.targeting]]
 module = "./src/PhotoReviewBlock.jsx"
 target = "admin.product-details.block.render"
-
-# Products list > select products > More actions > Photo review: approve a batch.
-[[extensions.targeting]]
-module = "./src/PhotoApproveAction.jsx"
-target = "admin.product-index.selection-action.render"

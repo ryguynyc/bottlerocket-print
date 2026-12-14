@@ -213,7 +213,7 @@ def maker_page(url):
     return {"url": url, "text": text, "images": clean[:10]}
 
 
-BACK_WORDS = re.compile(r"nutrition|ingredients|serving size|calories|energy|kcal|kj|carbohydrate|sugars|sodium|per 100", re.I)
+BACK_WORDS = re.compile(r"nutrition|ingredients|serving size|calories|energy|kcal|kj|carbohydrate|sugars|sodium|per 100|maisting|sudedamosios|energetin|angliavandeni|zutaten|nährwert|ingrédients|valeur énerg|ingredienti|valori nutri|ingredientes", re.I)
 
 
 def is_back(text):
@@ -245,14 +245,15 @@ def norm(s):
 
 
 PANEL_PROMPT = """You copy a drink's nutrition facts from its maker's product page text. Copy labels and values EXACTLY as written there (same words, e.g. "Total carbs" stays "Total carbs"), never compute, convert, rename or guess. Leave out anything you can't copy word for word.
-Return ONLY JSON: {"found": true|false, "serving": ["..."], "calories": ["Calories" or "Energy", "value as written"], "rows": [["Total Carbohydrate", "5g"], ["Sugars", "4g", true]], "ingredients": "ingredient list exactly as written, without the word Ingredients", "allergens": "allergen/warning sentence exactly as written, or empty"}
+If the page is not in English, copy everything in the page's own language (do NOT translate) and name the language in "language".
+Return ONLY JSON: {"found": true|false, "language": "English", "serving": ["..."], "calories": ["Calories" or "Energy", "value as written"], "rows": [["Total Carbohydrate", "5g"], ["Sugars", "4g", true]], "ingredients": "ingredient list exactly as written, without the word Ingredients", "allergens": "allergen/warning sentence exactly as written, or empty"}
 Use "found": false when the page has no nutrition facts and no ingredient list. Indented sub-rows (like Sugars under Carbohydrate) get true as a third item.
 
 PAGE TEXT:
 """
 
 
-NUTRI_RE = re.compile(r"nutrition|ingredients|calories|kcal|serving|carbohydrate|carbs|sugar|sodium|protein|allergen", re.I)
+NUTRI_RE = re.compile(r"nutrition|ingredients|calories|kcal|serving|carbohydrate|carbs|sugar|sodium|protein|allergen|maisting|sudedamosios|energetin|angliavandeni|zutaten|nährwert|ingrédients|ingredienti|ingredientes", re.I)
 
 
 def nutrition_excerpt(text, limit=9000):
@@ -335,6 +336,42 @@ def panel_check(p, page):
         i = hay.find(norm(p["calories"][1]))
         quote = hay[max(0, i - 80): i + 120] if i >= 0 else ""
     return ok, notes, quote
+
+
+# Fixed label glossary for non-English panels (numbers are never translated, only the words).
+GLOSSARY = {
+    "energetinė vertė": "Energy", "riebalai": "Fat", "iš kurių sočiosios riebalų rūgštys": "of which saturates",
+    "sočiosios riebalų rūgštys": "Saturates", "angliavandeniai": "Carbohydrate", "iš kurių cukrūs": "of which sugars",
+    "cukrūs": "Sugars", "baltymai": "Protein", "druska": "Salt", "skaidulinės medžiagos": "Fibre",
+    "maistingumas": "Nutrition", "100 ml maistingumas": "Per 100 ml",
+}
+
+def gloss(x):
+    k = norm(x).rstrip(":")
+    return {norm(a): b for a, b in GLOSSARY.items()}.get(k)
+
+
+TRANSLATE_PROMPT = """Translate this {lang} text from a drink label into English, literally, keeping every item and its order. Do not add, drop or explain anything. Return only the English text.
+
+TEXT:
+"""
+
+
+def translate_panel(p):
+    """Words to English after the original was verified on the page. Labels: fixed glossary first, then a literal translation."""
+    lang = p.get("language") or "the original language"
+    t = lambda x: llm(TRANSLATE_PROMPT.replace("{lang}", lang) + x).strip().strip('"')
+    lab = lambda x: gloss(x) or t(x)
+    q = dict(p)
+    q["original"] = {k: p.get(k) for k in ("serving", "calories", "rows", "ingredients", "allergens")}
+    if q.get("calories"):
+        q["calories"] = [lab(q["calories"][0]), q["calories"][1]]
+    q["rows"] = [[lab(r[0]), r[1]] + list(r[2:]) for r in q.get("rows") or []]
+    q["serving"] = [gloss(x) or t(x) for x in q.get("serving") or []]
+    for k in ("ingredients", "allergens"):
+        if q.get(k):
+            q[k] = t(q[k])
+    return q
 
 
 def cross_check(p, mf):

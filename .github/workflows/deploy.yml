@@ -35,4 +35,11 @@ jobs:
       - name: Deploy
         env:
           SHOPIFY_SERVICE_ACCOUNT_TOKEN: ${{ secrets.SHOPIFY_SERVICE_ACCOUNT_TOKEN }}
-        run: npx shopify app deploy --allow-updates
+        run: |
+          set +e
+          npx shopify app deploy --allow-updates 2>&1 | tee deploy-out.txt
+          s=${PIPESTATUS[0]}
+          if [ "$s" -ne 0 ]; then
+            sed -E 's/\x1b\[[0-9;]*[A-Za-z]//g' deploy-out.txt | grep -v '^[[:space:]│╭╰─]*$' | tail -40 | tr '\n' ' ' | sed 's/^/::error title=Deploy output::/'; echo
+          fi
+          exit $s

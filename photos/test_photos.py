@@ -98,3 +98,18 @@ def test_tidy_case_keeps_words():
     q = C.tidy_case({"calories": ["ENERGY", "88.3 KJ (21.1 KCAL)"], "rows": [["SALT", "<0.1G"]], "ingredients": "WATER, SUGAR: CANE"})
     assert q["calories"] == ["Energy", "88.3 kJ (21.1 kcal)"] and q["rows"][0][1] == "<0.1g"
     assert q["ingredients"].lower() == "water, sugar: cane"
+
+
+def test_translated_panel_keeps_numbers():
+    page = "100 ml maistingumas: Energetinė vertė 57 kJ / 13 kcal Riebalai 0 g Angliavandeniai 3,1 g iš kurių cukrūs 3,0 g Sudedamosios dalys: vanduo, vynas"
+    p = {"language": "Lithuanian", "serving": ["100 ml maistingumas"], "calories": ["Energetinė vertė", "57 kJ / 13 kcal"],
+         "rows": [["Riebalai", "0 g"], ["iš kurių cukrūs", "3,0 g", True]], "ingredients": "vanduo, vynas"}
+    assert S.panel_check(p, page)[0]
+    old = S.llm
+    S.llm = lambda x: "water, wine"
+    try:
+        q = S.translate_panel(p)
+    finally:
+        S.llm = old
+    assert q["serving"] == ["Per 100 ml"] and q["calories"] == ["Energy", "57 kJ / 13 kcal"]
+    assert q["rows"][1][:2] == ["of which sugars", "3,0 g"] and q["ingredients"] == "water, wine"

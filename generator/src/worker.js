@@ -4,6 +4,7 @@
 // with the engine key kept as a Worker secret (GENERATOR_API_KEY).
 import { verifySessionToken } from "./auth.js";
 import { applyMakerAbv, pageText } from "./abv.js";
+import { applyMakerWarnings } from "./warnings.js";
 import { processImage, uploadImage } from "./images.js";
 
 const CORS = {
@@ -66,7 +67,7 @@ export default {
       let out;
       try { out = JSON.parse(text); } catch { out = null; }
       if (!out || out.status !== "success") return new Response(text, { status: res.status, headers: { ...CORS, "content-type": "application/json" } });
-      // ABV only from the maker: its own page (label photos are read in the photo check).
+      // ABV and Be Aware only from the maker: its own page (label photos are read in the photo check).
       const makerUrl = out.data?.url_key_Text || out.discovered_url || fwd.product_url || "";
       let makerText = "", makerRead = false;
       if (/^https:\/\//i.test(makerUrl)) {
@@ -75,7 +76,7 @@ export default {
           if (p.ok) { makerText = pageText(await p.text()); makerRead = true; }
         } catch { /* left blank below */ }
       }
-      return json(applyMakerAbv(out, makerText, makerRead));
+      return json(applyMakerWarnings(applyMakerAbv(out, makerText, makerRead), makerText, makerRead));
     } catch (e) {
       return json({ status: "error", message: `Generator didn't answer: ${String(e).slice(0, 200)}` }, 502);
     }

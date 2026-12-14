@@ -1,0 +1,17 @@
+api_version = "2026-07"
+
+[[extensions]]
+name = "Photo review"
+handle = "photo-review"
+type = "ui_extension"
+
+# Photo standard review queue (photos/run.py fills brdry.photo_review).
+# Product page card: approve or reject one product's new photos.
+[[extensions.targeting]]
+module = "./src/PhotoReviewBlock.jsx"
+target = "admin.product-details.block.render"
+
+# Products list > select products > More actions > Photo review: approve a batch.
+[[extensions.targeting]]
+module = "./src/PhotoApproveAction.jsx"
+target = "admin.product-index.selection-action.render"

@@ -1,0 +1,100 @@
+"""python -m pytest photos  (or: python photos/test_photos.py)"""
+import os
+import sys
+
+sys.path.insert(0, os.path.dirname(__file__))
+import numpy as np
+from PIL import Image, ImageDraw
+
+import compose as C
+import sources as S
+
+
+def bottle(angle=0, size=(800, 1200)):
+    im = Image.new("RGBA", size, (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    d.rectangle((330, 150, 470, 1050), fill=(120, 20, 40, 255))
+    d.rectangle((370, 60, 430, 150), fill=(200, 200, 200, 255))
+    return im.rotate(angle, resample=Image.BICUBIC, expand=False)
+
+
+def test_bottle_slot_standard():
+    img, info = C.bottle_slot(bottle())
+    assert img.size == (2000, 2000)
+    m = C.mask_of(img)
+    ys, xs = np.nonzero(m)
+    assert abs((ys.max() + 1) - 1850) <= 2 and abs((ys.max() - ys.min() + 1) - 1700) <= 4
+    assert abs((xs.min() + xs.max()) / 2 - 1000) <= 3
+
+
+def test_straightens_tilt():
+    for a in (12, -20):
+        img, info = C.bottle_slot(bottle(a))
+        assert abs(abs(info["rotated"]) - abs(a)) < 2, info
+        ys, xs = np.nonzero(C.mask_of(img))
+        # Upright again: the product is much taller than wide.
+        assert (ys.max() - ys.min()) > 4 * (xs.max() - xs.min()) * 0.9
+
+
+def test_label_window_is_close_up():
+    w = C.label_window([(340, 600, 460, 640), (350, 650, 450, 670)], (330, 60, 470, 1050), (800, 1200))
+    side = w[2] - w[0]
+    assert side == w[3] - w[1]
+    assert 140 * 1.2 - 1 <= side <= 140 * 1.7 + 1
+    assert w[1] <= 600 and w[3] >= 670
+
+
+def test_panel_must_match_page_word_for_word():
+    page = "Nutrition Facts Serving size 12 fl oz Calories 55 Total Carbs 12 g Sugar 9g INGREDIENTS: Coconut cream, organic pineapple juice concentrate."
+    good = {"serving": ["Serving size 12 fl oz"], "calories": ["Calories", "55"], "rows": [["Total Carbs", "12g"], ["Sugar", "9g", True]],
+            "ingredients": "Coconut cream, organic pineapple juice concentrate"}
+    ok, problems, quote = S.panel_check(good, page)
+    assert ok, problems
+    assert "coconut cream" in quote
+    bad = dict(good, rows=[["Total Carbs", "14g"]])
+    ok, notes, _ = S.panel_check(bad, page)
+    assert ok and bad["rows"] == [] and "14g" in notes[0]  # the wrong line is left out, not shown
+    made_up = dict(good, ingredients="Coconut milk, dairy")
+    assert S.panel_check(made_up, page)[0] and made_up["ingredients"] == ""
+    nothing = {"calories": ["Calories", "60"], "ingredients": "Milk"}
+    assert not S.panel_check(nothing, page)[0]
+
+
+def test_panel_label_colon_pages():
+    page = "NUTRITIONAL INFO Calories : 65 kcal Carbohydrates : 14 g Protein : <1 g Fat : 0 g INGREDIENTS : Water, Malted Barley, Oats"
+    p = {"calories": ["Calories", "65 kcal"], "rows": [["Carbohydrates", "14 g"], ["Protein", "<1 g"]], "ingredients": "Water, Malted Barley, Oats"}
+    ok, notes, _ = S.panel_check(p, page)
+    assert ok and len(p["rows"]) == 2 and not notes, notes
+    long = "x " * 8000 + page
+    assert "Calories" in S.nutrition_excerpt(long)
+
+
+def test_render_panel():
+    im = C.render_panel({"calories": ["Calories", "55"], "rows": [["Total Carbs", "12g"]], "ingredients": "Water.", "source": "As published."})
+    assert im.size == (2000, 2000)
+
+
+def test_keywords():
+    assert S.keywords("Newblood NA Red Blend", "Newblood") == ["red"]
+    assert S.is_back("Nutrition Facts Serving size 1 can Calories 20")
+
+
+if __name__ == "__main__":
+    for k, v in list(globals().items()):
+        if k.startswith("test_"):
+            v()
+            print("ok", k)
+
+
+def test_nutrition_box_drops_side_panel():
+    words = [("Nutrition Facts", (100, 100, 700, 180)), ("Calories 20", (100, 400, 700, 460)),
+             ("Ingredients: Water", (100, 1500, 700, 1560)), ("THE SPIRIT OF", (1000, 150, 1800, 230)),
+             ("BOURBON", (950, 250, 1850, 350))]
+    b = C.nutrition_box(words, (2000, 2000))
+    assert b and b[2] < 900 and b[0] < 100
+
+
+def test_tidy_case_keeps_words():
+    q = C.tidy_case({"calories": ["ENERGY", "88.3 KJ (21.1 KCAL)"], "rows": [["SALT", "<0.1G"]], "ingredients": "WATER, SUGAR: CANE"})
+    assert q["calories"] == ["Energy", "88.3 kJ (21.1 kcal)"] and q["rows"][0][1] == "<0.1g"
+    assert q["ingredients"].lower() == "water, sugar: cane"

@@ -1,4 +1,5 @@
 import { findMakerAbv } from "./abv.js";
+import { findMakerWarnings } from "./warnings.js";
 // Image cleanup for "Generate content": cut out the background (Replicate BiRefNet),
 // store the cutout in Shopify Files, then return Shopify CDN URLs that square it on white
 // (pad_color) and crop the front label (OCR text boxes from Florence-2 on Replicate).
@@ -270,7 +271,7 @@ export async function processImage(env, { src, kind, alt }, fetchFn = fetch) {
     ]);
     const text = ocrText(out);
     const c = classifyPhoto({ text, quads: parseOcrQuads(out), w: size?.w, h: size?.h });
-    return { src, back: c.kind === "back", photo: c.kind, angle: c.angle, score: c.score, text: text.slice(0, 400), abv: findMakerAbv(text) };
+    return { src, back: c.kind === "back", photo: c.kind, angle: c.angle, score: c.score, text: text.slice(0, 400), abv: findMakerAbv(text), warnings: findMakerWarnings(text) };
   }
 
   if (kind === "label") {

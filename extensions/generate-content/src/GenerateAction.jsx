@@ -117,7 +117,7 @@ function Extension() {
       setPhotoNote(`Checking the photos for a straight-on bottle and a back label (${i + 1} of ${todo.length})…`);
       try {
         const r = await images_call({src: todo[i], kind: 'check'}); // fresh token each call: they expire after a minute
-        found[todo[i]] = {photo: r.photo || (r.back ? 'back' : 'unknown'), angle: r.angle, score: r.score ?? 0, text: r.text || '', abv: r.abv || null};
+        found[todo[i]] = {photo: r.photo || (r.back ? 'back' : 'unknown'), angle: r.angle, score: r.score ?? 0, text: r.text || '', abv: r.abv || null, warnings: r.warnings || ''};
         setHints({...found});
       } catch (e) { err = String(e.message || e); }
     }
@@ -130,6 +130,15 @@ function Extension() {
     setSlots(chosen);
     // ABV printed on this product's own label photo (the maker's label) when the maker's page gave none.
     const onLabel = [chosen.back, chosen.label, chosen.product].map((u) => u && found[u]?.abv).find(Boolean);
+    // Allergens and warnings printed on this product's own back label, when the maker's page had none.
+    const warn = [chosen.back, chosen.label].map((u) => u && found[u]?.warnings).find(Boolean);
+    if (warn) {
+      const current = product?.metafields?.be_aware || '';
+      setFields((fs) => fs.some((x) => x.id === 'mf:be_aware') || current === warn ? fs : [...fs, {
+        id: 'mf:be_aware', label: 'Be aware', kind: 'metafield', key: 'be_aware', type: 'single_line_text_field', current, value: warn, raw: warn,
+        note: 'Quoted from the label photo.', flagged: false, checked: !current,
+      }]);
+    }
     if (onLabel) {
       const current = product?.metafields?.abv || '';
       setFields((fs) => fs.some((x) => x.id === 'mf:abv') || current === onLabel.value ? fs : [...fs, {
@@ -319,6 +328,7 @@ function Extension() {
         {(step === 'review' || step === 'saving') && (
           <s-stack direction="block" gap="base">
             {result?.discovered_url && <s-text color="subdued">Source page: {result.discovered_url}</s-text>}
+            {result && <s-text color="subdued">Be Aware check: {result.data?.Inventory_Restrictions ? `"${result.data.Inventory_Restrictions}" (quoted from the maker)` : (result.gates?.restrictions || "the maker states no allergen or warning, so none is saved")}</s-text>}
             {result && <s-text color="subdued">ABV check: {result.data?.product_abv_proof ? `${result.data.product_abv_proof}. ${result.field_notes?.abv_class || ""}` : (result.gates?.abv_class || "no figure from the maker, so no ABV is saved")}{product?.metafields?.abv && product.metafields.abv === result.data?.product_abv_proof ? " (same as the product already has)" : ""}</s-text>}
             {warnings.length > 0 && (
               <s-banner tone="warning" heading="Check these before saving">

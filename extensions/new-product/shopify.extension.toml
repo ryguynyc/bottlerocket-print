@@ -1,0 +1,11 @@
+api_version = "2026-07"
+
+[[extensions]]
+name = "New product with generator"
+handle = "new-product"
+type = "ui_extension"
+
+# Products list > More actions: creates a draft product, then runs the same Generate content review.
+[[extensions.targeting]]
+module = "./src/NewProductAction.jsx"
+target = "admin.product-index.action.render"

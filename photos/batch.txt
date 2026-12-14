@@ -1,2 +1,3 @@
-# Batch 1, run 5: Curious No. 6 again (record "nothing found" so the review shows why)
+# Batch 1, run 6: Curious No. 6 + Acala (name only on the neck -> no front crop)
 curious-elixirs-curious-no-6
+acala-red-sparkling-tea

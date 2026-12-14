@@ -111,7 +111,8 @@ def process(p):
     if bottle and bottle["cand"]["boxes"] and not bottle["info"]["rotated"]:
         box = C.keep_main(C.mask_of(bottle["cut"]))
         w = C.label_window(bottle["cand"]["boxes"], box, bottle["cut"].size)
-        if w and ((w[1] + w[3]) / 2 - box[1]) < 0.3 * (box[3] - box[1]):
+        named = [b for t, b in bottle["cand"].get("words", []) if S.hits(t, kws)]
+        if w and named and all(((b[1] + b[3]) / 2 - box[1]) < 0.35 * (box[3] - box[1]) for b in named):
             flags.append("label name found only on the neck; no front label close-up")
             w = None
         if w:

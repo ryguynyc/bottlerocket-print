@@ -14,6 +14,7 @@ import os
 import re
 import sys
 import traceback
+from concurrent.futures import ThreadPoolExecutor
 import urllib.parse
 
 import requests
@@ -77,12 +78,16 @@ def process(p):
         if role(m["alt"]) in ROLES:
             cands.append({"url": m["image"]["url"], "from": "product " + role(m["alt"])})
 
-    for c in cands:
+    def read(c):
         try:
             c["text"], c["boxes"], c["words"] = S.ocr_regions(c["url"])
         except Exception as e:  # noqa: BLE001
             c["text"], c["boxes"], c["words"] = "", [], []
             c["err"] = str(e)[:120]
+    # Read all photos at once (Replicate runs them side by side since the credit lifted the rate limit).
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        list(pool.map(read, cands))
+    for c in cands:
         c["back"] = S.is_back(c["text"])
         c["hits"] = S.hits(c["text"], kws)
 
@@ -246,6 +251,12 @@ def process(p):
     review = {"version": 1, "created": dt.datetime.utcnow().isoformat(timespec="seconds") + "Z", "slots": {}, "flags": flags}
     if label:
         review["abv"] = label
+    # Item size for RyanG's list (not written to any product field): label photos, then the maker page, then the title.
+    size = S.item_size([("label photo", " ".join(c["text"] for c in cands if c["from"] != "maker" or c["back"])),
+                        ("maker photo", " ".join(c["text"] for c in cands if c["from"] == "maker")),
+                        ("maker page", (maker or {}).get("text", "")[:20000]), ("title", title)])
+    if size:
+        review["size"] = size
     items = {"bottle": bottle, "front": front, "back": back, "panel": panel_slot, "map": map_slot}
     for key, alt in SLOTS:
         item = items[key]
@@ -324,6 +335,21 @@ def main():
         queued = S.products("tag:photos-queue")
         fresh = [p for p in S.products(f"created_at:>'{since}' AND created_at:<'{until}'") if "photo-review" not in p["tags"] and "photo_backup" not in p["mf"] and p["id"] not in {q["id"] for q in queued}]
         items = (queued + fresh)[:10]
+    elif mode == "fill":
+        # Whole-store pass, keep-first: every active product without a full photo set yet (only a map, or nothing),
+        # skipping ones already approved. "fill 2/6" = shard 2 of 6, so several runs can share the store.
+        i, n = (int(x) for x in (sys.argv[2] if len(sys.argv) > 2 else "0/1").split("/"))
+        def needs(p):
+            if "photo_backup" in p["mf"]:
+                return False
+            try:
+                r = json.loads(p["mf"].get("photo_review") or "null") or {}
+            except json.JSONDecodeError:
+                r = {}
+            return not any(k != "map" for k in r.get("slots", {})) and not any("origin map" not in f for f in r.get("flags", []))
+        todo = sorted((p for p in S.products("status:active", all_pages=True) if needs(p)), key=lambda p: p["handle"])
+        items = [p for k, p in enumerate(todo) if k % n == i]
+        print(f"::notice title=fill {i}/{n}::{len(items)} of {len(todo)} products without a full photo set")
     else:
         handles = [h.strip() for a in sys.argv[2:] for h in a.replace(",", " ").split() if h.strip()]
         items = []

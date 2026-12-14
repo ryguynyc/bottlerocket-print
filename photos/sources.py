@@ -518,3 +518,42 @@ def label_abv(text):
             if v and (best is None or m.start() < best[0]):
                 best = (m.start(), v, text[max(0, m.start() - 20): m.end() + 10].strip())
     return {"value": best[1], "quote": best[2]} if best else None
+
+
+# ── Item size (container volume + pack count), quoted from where it is stated; blank when nobody states it ──
+_VOL = re.compile(r"(?<![\d.])(\d{1,4}(?:[.,]\d{1,2})?)\s*(ml|mL|ML|cl|CL|l|L|ltr|liter|litre|fl\.?\s*oz|FL\.?\s*OZ|oz|OZ)\b(?!\s*(?:of|serving))")
+_PACK = re.compile(r"\b(\d{1,3})\s*[- ]?\s*(?:pack|pk|ct|count|cans|bottles)\b|\b(\d{1,3})\s*[x×–-]\s*\d{1,4}\s*(?:ml|cl|fl|oz)", re.I)
+_CONT = re.compile(r"\b(can|bottle|carton|pouch|jar|box)s?\b", re.I)
+
+
+def _vol_text(m):
+    n, u = m.group(1).replace(",", "."), re.sub(r"\s+", " ", m.group(2).lower().replace(".", ""))
+    u = {"ltr": "l", "liter": "l", "litre": "l", "fl oz": "fl oz", "floz": "fl oz"}.get(u, u)
+    return f"{n} {'L' if u == 'l' else u}"
+
+
+def item_size(sources):
+    """sources: [(name, text)] in priority order. Returns {"value", "volume", "pack", "source", "quote"} or None."""
+    vol = pack = None
+    for name, text in sources:
+        text = text or ""
+        if not vol:
+            m = _VOL.search(text)
+            if m:
+                vol = (_vol_text(m), name, text[max(0, m.start() - 25): m.end() + 25].strip())
+        if not pack:
+            m = _PACK.search(text)
+            if m and int(m.group(1) or m.group(2)) > 1:
+                pack = (int(m.group(1) or m.group(2)), name, text[max(0, m.start() - 25): m.end() + 15].strip())
+    if not vol and not pack:
+        return None
+    cont = ""
+    for name, text in sources:
+        m = _CONT.search(text or "")
+        if m:
+            cont = m.group(1).lower()
+            break
+    value = " ".join(x for x in [vol[0] if vol else "", cont] if x) + (f", {pack[0]}-pack" if pack else "")
+    return {"value": value.strip(", "), "volume": vol[0] if vol else "", "pack": pack[0] if pack else 1,
+            "source": "; ".join(sorted({x[1] for x in (vol, pack) if x})),
+            "quote": " | ".join(x[2] for x in (vol, pack) if x)[:240]}

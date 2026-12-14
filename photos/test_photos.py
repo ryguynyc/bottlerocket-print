@@ -52,10 +52,21 @@ def test_panel_must_match_page_word_for_word():
     assert ok, problems
     assert "coconut cream" in quote
     bad = dict(good, rows=[["Total Carbs", "14g"]])
-    ok, problems, _ = S.panel_check(bad, page)
-    assert not ok and "14g" in problems[0]
+    ok, notes, _ = S.panel_check(bad, page)
+    assert ok and bad["rows"] == [] and "14g" in notes[0]  # the wrong line is left out, not shown
     made_up = dict(good, ingredients="Coconut milk, dairy")
-    assert not S.panel_check(made_up, page)[0]
+    assert S.panel_check(made_up, page)[0] and made_up["ingredients"] == ""
+    nothing = {"calories": ["Calories", "60"], "ingredients": "Milk"}
+    assert not S.panel_check(nothing, page)[0]
+
+
+def test_panel_label_colon_pages():
+    page = "NUTRITIONAL INFO Calories : 65 kcal Carbohydrates : 14 g Protein : <1 g Fat : 0 g INGREDIENTS : Water, Malted Barley, Oats"
+    p = {"calories": ["Calories", "65 kcal"], "rows": [["Carbohydrates", "14 g"], ["Protein", "<1 g"]], "ingredients": "Water, Malted Barley, Oats"}
+    ok, notes, _ = S.panel_check(p, page)
+    assert ok and len(p["rows"]) == 2 and not notes, notes
+    long = "x " * 8000 + page
+    assert "Calories" in S.nutrition_excerpt(long)
 
 
 def test_render_panel():

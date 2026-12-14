@@ -240,10 +240,11 @@ def norm(s):
     s = htmllib.unescape(str(s)).lower()
     s = s.replace("’", "'").replace("‘", "'").replace("“", '"').replace("”", '"').replace(" ", " ")
     s = re.sub(r"(\d)\s+(g|mg|mcg|kcal|kj|cal|ml|%)\b", r"\1\2", s)
+    s = re.sub(r"\s*:\s*", ": ", s)
     return re.sub(r"\s+", " ", s).strip()
 
 
-PANEL_PROMPT = """You copy a drink's nutrition facts from its maker's product page text. Copy values EXACTLY as written there, never compute, convert or guess.
+PANEL_PROMPT = """You copy a drink's nutrition facts from its maker's product page text. Copy labels and values EXACTLY as written there (same words, e.g. "Total carbs" stays "Total carbs"), never compute, convert, rename or guess. Leave out anything you can't copy word for word.
 Return ONLY JSON: {"found": true|false, "serving": ["..."], "calories": ["Calories" or "Energy", "value as written"], "rows": [["Total Carbohydrate", "5g"], ["Sugars", "4g", true]], "ingredients": "ingredient list exactly as written, without the word Ingredients", "allergens": "allergen/warning sentence exactly as written, or empty"}
 Use "found": false when the page has no nutrition facts and no ingredient list. Indented sub-rows (like Sugars under Carbohydrate) get true as a third item.
 
@@ -251,8 +252,26 @@ PAGE TEXT:
 """
 
 
+NUTRI_RE = re.compile(r"nutrition|ingredients|calories|kcal|serving|carbohydrate|carbs|sugar|sodium|protein|allergen", re.I)
+
+
+def nutrition_excerpt(text, limit=9000):
+    """Long pages put nutrition near the end: send the parts around nutrition words, not just the top."""
+    if len(text) <= limit:
+        return text
+    spans = []
+    for m in NUTRI_RE.finditer(text):
+        a, b = max(0, m.start() - 300), min(len(text), m.end() + 600)
+        if spans and a <= spans[-1][1]:
+            spans[-1][1] = max(spans[-1][1], b)
+        else:
+            spans.append([a, b])
+    out = " … ".join(text[a:b] for a, b in spans)
+    return (out or text)[:limit]
+
+
 def extract_panel(text):
-    raw = llm(PANEL_PROMPT + text[:9000])
+    raw = llm(PANEL_PROMPT + nutrition_excerpt(text))
     m = re.search(r"\{[\s\S]*\}", raw)
     if not m:
         return None
@@ -264,37 +283,58 @@ def extract_panel(text):
 
 
 def panel_check(p, page):
-    """Every value on the panel must appear verbatim in the maker's page text. Returns (ok, problems, quote)."""
+    """Keep only what appears word for word on the maker's page. Returns (ok, notes, quote) and prunes p in place.
+    ok needs at least the calories or the ingredient list verified; dropped lines are listed in notes."""
     hay = norm(page)
-    problems = []
+    notes = []
+    on = lambda v: bool(v) and norm(v) in hay
+    label_on = lambda lab: bool(re.search(re.escape(norm(lab).split(" ")[-1].rstrip(":")), hay))
 
-    def need(v, what):
-        if v and norm(v) not in hay:
-            problems.append(f'{what} "{v}" is not on the maker\'s page')
-
-    for s in p.get("serving") or []:
-        for num in re.findall(r"\d+(?:[.,]\d+)?\s*(?:fl\s*oz|oz|ml|g|servings?)?", s, re.I):
-            need(num.strip(), "serving")
-    if p.get("calories"):
-        need(p["calories"][1], "calories")
+    serving = []
+    for s_ in p.get("serving") or []:
+        nums = re.findall(r"\d+(?:[.,]\d+)?\s*(?:fl\s*oz|oz|ml|g|servings?)?", s_, re.I)
+        if nums and all(on(n.strip()) for n in nums):
+            serving.append(s_)
+        else:
+            notes.append(f'left out serving "{s_}"')
+    p["serving"] = serving
+    if p.get("calories") and not (on(p["calories"][1]) and label_on(p["calories"][0])):
+        notes.append(f'left out calories "{p["calories"][1]}"')
+        p["calories"] = None
+    rows = []
     for r in p.get("rows") or []:
-        need(r[1], r[0])
-        if not re.search(re.escape(norm(r[0]).split(" ")[-1]), hay):
-            problems.append(f'row "{r[0]}" is not on the maker\'s page')
+        if on(r[1]) and label_on(r[0]):
+            rows.append(r)
+        else:
+            notes.append(f'left out "{r[0]} {r[1]}"')
+    # a sub-row (e.g. Sugars) without its parent would mislead about what it belongs to: keep it only if the parent stayed
+    kept = []
+    for k, r in enumerate(rows):
+        if len(r) > 2 and r[2] and not any(not (len(x) > 2 and x[2]) for x in rows[:k]):
+            r = [r[0], r[1]]
+        kept.append(r)
+    p["rows"] = kept
     ing = (p.get("ingredients") or "").strip().rstrip(".")
-    need(ing, "ingredients")
-    need((p.get("allergens") or "").strip().rstrip("."), "allergen line")
-    if not (p.get("rows") or p.get("calories") or ing):
-        problems.append("nothing to show")
+    if ing and not on(ing):
+        notes.append("left out the ingredient list (not word for word on the page)")
+        ing = ""
+    p["ingredients"] = ing
+    al = (p.get("allergens") or "").strip().strip("*").rstrip(".")
+    if al and not on(al):
+        notes.append("left out the allergen line (not word for word on the page)")
+        al = ""
+    p["allergens"] = al
+    ok = bool(p.get("calories") or ing)
+    if not ok:
+        notes.insert(0, "neither calories nor ingredients could be verified")
     quote = ""
-    if ing and norm(ing) in hay:
+    if ing:
         i = hay.index(norm(ing))
         quote = hay[max(0, i - 40): i + len(norm(ing)) + 10]
     elif p.get("calories"):
-        v = norm(p["calories"][1])
-        i = hay.find(v)
+        i = hay.find(norm(p["calories"][1]))
         quote = hay[max(0, i - 80): i + 120] if i >= 0 else ""
-    return not problems, problems, quote
+    return ok, notes, quote
 
 
 def cross_check(p, mf):

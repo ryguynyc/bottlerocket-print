@@ -1,3 +1,4 @@
-# Batch 1, run 6: Curious No. 6 + Acala (name only on the neck -> no front crop)
+# Batch 1, run 7: back-label reader fixes (nutrition excerpt, label: value pages, keep verified lines only)
+athletic-brewing-co-run-wild-0-5-ipa
 curious-elixirs-curious-no-6
-acala-red-sparkling-tea
+aplos-ease

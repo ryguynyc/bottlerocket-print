@@ -155,6 +155,7 @@ def process(p):
                 panel["source"] = f"Nutrition and ingredients as published by {p.get('vendor') or 'the maker'} ({domain}), {today}."
                 back = {"img": C.render_panel(panel), "kind": "panel", "src": maker["url"], "quote": quote, "panel": panel}
                 flags += S.cross_check(panel, p["mf"])
+                flags += ["back label: " + n for n in problems]
             else:
                 flags.append("no back label: the maker's nutrition text didn't match word for word (" + "; ".join(problems[:3]) + ")")
         elif not back:

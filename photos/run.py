@@ -211,25 +211,20 @@ def process(p):
         else:
             flags.append("no nutrition panel: " + (S.LAST_READ["why"] or "the maker publishes no nutrition facts or ingredients"))
 
-    # ── Slot 5: origin map, re-placed on the standard white square (theme hides it from the gallery) ──
-    map_slot = None
-    for m in p["media"]:
-        if role(m["alt"]) == "origin map":
+    # ── Slot 5: origin map, one style everywhere: redrawn from brdry.origin; the old file only when it can't be drawn ──
+    map_slot, why = draw_map_slot(p)
+    if why:
+        old = next((m for m in p["media"] if role(m["alt"]) == "origin map"), None)
+        if old:
             try:
-                map_slot = {"img": C.map_slot(load(m["image"]["url"])), "src": m["image"]["url"], "kept": True}
+                map_slot = {"img": C.map_slot(load(old["image"]["url"])), "src": old["image"]["url"], "kept": True}
+                flags.append(f"origin map kept in the old style (couldn't redraw: {why})")
             except Exception as e:  # noqa: BLE001
                 flags.append(f"origin map failed ({str(e)[:80]})")
-            break
-    if not map_slot and not any(role(m["alt"]) == "origin map" for m in p["media"]):
-        # No map yet: draw one in the store's map style and the product's category colour.
-        try:
-            import maps
-            origin = json.loads(p["mf"].get("origin") or "[]")
-            drawn, shows = maps.draw_map(origin, p["mf"].get("palette") or "")
-            map_slot = {"img": C.map_slot(drawn), "src": f"drawn from brdry.origin ({', '.join(origin)}), Natural Earth shapes", "kept": False}
-            flags.append(f"origin map drawn: {shows} in the {p['mf'].get('palette') or 'default'} colour")
-        except Exception as e:  # noqa: BLE001
-            flags.append(f"no origin map: {str(e)[:120]}")
+        else:
+            flags.append(f"no origin map: {why}")
+    elif map_slot:
+        flags.append(map_slot["note"])
 
     # ── Store the new photos in Files (not on the product) and queue them for review ──
     review = {"version": 1, "created": dt.datetime.utcnow().isoformat(timespec="seconds") + "Z", "slots": {}, "flags": flags}
@@ -255,6 +250,35 @@ def process(p):
     return review
 
 
+def draw_map_slot(p):
+    """(slot, None) or (None, reason). The map in the one store style (maps.py), in the product's category colour."""
+    try:
+        import maps
+        origin = json.loads(p["mf"].get("origin") or "[]")
+        img, shows = maps.draw_map(origin, p["mf"].get("palette") or "")
+        return {"img": img, "src": f"drawn from brdry.origin ({', '.join(origin)}), Natural Earth shapes", "kept": False,
+                "note": f"origin map drawn: {shows}, {p['mf'].get('palette') or 'default'} colour"}, None
+    except Exception as e:  # noqa: BLE001
+        return None, str(e)[:120]
+
+
+def maps_only(p):
+    """Redraws just the origin map and adds it to the product's review (keeps any photos already waiting there)."""
+    slot, why = draw_map_slot(p)
+    if not slot:
+        raise RuntimeError(f"no map: {why}")
+    try:
+        review = json.loads(p["mf"].get("photo_review") or "null") if "photo-review" in p["tags"] else None
+    except json.JSONDecodeError:
+        review = None
+    review = review or {"version": 1, "created": dt.datetime.utcnow().isoformat(timespec="seconds") + "Z", "slots": {}, "flags": []}
+    f = S.upload_jpg(jpg(slot["img"]), f"std-{p['handle']}-map.jpg", f"{p['title']} – origin map")
+    review["slots"]["map"] = {"file_id": f["id"], "url": f["url"], "kept": False, "source": slot["src"]}
+    review["flags"] = [x for x in review.get("flags", []) if "origin map" not in x] + [slot["note"]]
+    S.set_review(p["id"], review)
+    return review
+
+
 def main():
     mode = sys.argv[1] if len(sys.argv) > 1 else "batch"
     if mode == "check":
@@ -271,7 +295,7 @@ def main():
     else:
         handles = [h.strip() for a in sys.argv[2:] for h in a.replace(",", " ").split() if h.strip()]
         items = []
-        for h in handles[:10]:
+        for h in (handles if mode == "maps" else handles[:10]):  # maps need no Replicate calls, so no limit
             found = S.products(f"handle:{h}")
             if found:
                 items.append(found[0])
@@ -280,7 +304,7 @@ def main():
     summary = []
     for p in items:
         try:
-            r = process(p)
+            r = maps_only(p) if mode == "maps" else process(p)
             got = ", ".join(r["slots"].keys()) or "nothing"
             line = f"{p['title']}: {got}" + (f" | {'; '.join(r['flags'])}" if r["flags"] else "")
             print(f"::notice title={p['handle']}::{line[:900]}")

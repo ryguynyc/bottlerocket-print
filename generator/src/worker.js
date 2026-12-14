@@ -5,6 +5,7 @@
 import { verifySessionToken } from "./auth.js";
 import { applyMakerAbv, pageText } from "./abv.js";
 import { applyMakerWarnings } from "./warnings.js";
+import { mismatchName, sameProduct } from "./match.js";
 import { processImage, uploadImage } from "./images.js";
 
 const CORS = {
@@ -71,15 +72,28 @@ export default {
     if (!fwd.product_name && !fwd.product_url) return json({ status: "error", message: "Needs a product name or a brand page URL" }, 400);
 
     try {
-      const res = await fetch(env.ENGINE_URL, {
+      const ask = (payload) => fetch(env.ENGINE_URL, {
         method: "POST",
         headers: { "content-type": "application/json", "x-api-key": env.GENERATOR_API_KEY },
-        body: JSON.stringify(fwd),
+        body: JSON.stringify(payload),
         signal: AbortSignal.timeout(150_000),
       });
-      const text = await res.text();
+      let res = await ask(fwd);
+      let text = await res.text();
       let out;
       try { out = JSON.parse(text); } catch { out = null; }
+      // Name differs from the maker's own product name: trust the link when the typed words fit it.
+      const pageName = out && out.status !== "success" ? mismatchName(out) : null;
+      if (pageName && fwd.product_url) {
+        if (sameProduct(fwd.product_name, fwd.product_url, pageName)) {
+          const { product_name, ...linkOnly } = fwd;
+          res = await ask(linkOnly);
+          text = await res.text();
+          try { out = JSON.parse(text); } catch { out = null; }
+        } else {
+          return json({ status: "error", message: `The maker's page is for "${pageName}", which doesn't look like "${fwd.product_name}". If it is the same product, change the name to match the page (brand and name), or clear the link to let the generator search.` }, 422);
+        }
+      }
       if (!out || out.status !== "success") return new Response(text, { status: res.status, headers: { ...CORS, "content-type": "application/json" } });
       // ABV and Be Aware only from the maker: its own page (label photos are read in the photo check).
       const makerUrl = out.data?.url_key_Text || out.discovered_url || fwd.product_url || "";

@@ -521,39 +521,58 @@ def label_abv(text):
 
 
 # ── Item size (container volume + pack count), quoted from where it is stated; blank when nobody states it ──
-_VOL = re.compile(r"(?<![\d.])(\d{1,4}(?:[.,]\d{1,2})?)\s*(ml|mL|ML|cl|CL|l|L|ltr|liter|litre|fl\.?\s*oz|FL\.?\s*OZ|oz|OZ)\b(?!\s*(?:of|serving))")
-_PACK = re.compile(r"\b(\d{1,3})\s*[- ]?\s*(?:pack|pk|ct|count|cans|bottles)\b|\b(\d{1,3})\s*[x×–-]\s*\d{1,4}\s*(?:ml|cl|fl|oz)", re.I)
-_CONT = re.compile(r"\b(can|bottle|carton|pouch|jar|box)s?\b", re.I)
+# Volume: the label's net contents first (never a "serving size" or "per 100 ml" figure), then the maker page, then the title.
+# Pack: only from the title (what the store sells), or a label/maker line like "4 x 9.3 fl oz".
+_VOL = re.compile(r"(?<![\d.])(\d{1,4}(?:[.,]\d{1,2})?)\s*(ml|cl|l|ltr|liter|litre|fl\.?\s*oz|oz)\b", re.I)
+_NOT_NET = re.compile(r"serv|per\b|values|energy|pour|nutrition|\bfor\b|off|save|\$", re.I)
+_PACK_TITLE = re.compile(r"\b(\d{1,2})\s*[- ]?\s*(?:pack|pk)\b|\b(\d{1,2})\s*[x×]\s*\d", re.I)
+_PACK_LINE = re.compile(r"\b(\d{1,2})\s*[x×]\s*\d{1,4}(?:[.,]\d+)?\s*(?:ml|cl|fl|oz)", re.I)
+_CONT = re.compile(r"\b(can|bottle)s?\b", re.I)
 
 
 def _vol_text(m):
-    n, u = m.group(1).replace(",", "."), re.sub(r"\s+", " ", m.group(2).lower().replace(".", ""))
-    u = {"ltr": "l", "liter": "l", "litre": "l", "fl oz": "fl oz", "floz": "fl oz"}.get(u, u)
+    n, u = m.group(1).replace(",", "."), re.sub(r"[\s.]+", " ", m.group(2).lower()).strip()
+    u = {"ltr": "l", "liter": "l", "litre": "l", "fl oz": "fl oz", "floz": "fl oz"}.get(u.replace(" ", "") if u.replace(" ", "") == "floz" else u, u)
     return f"{n} {'L' if u == 'l' else u}"
 
 
-def item_size(sources):
-    """sources: [(name, text)] in priority order. Returns {"value", "volume", "pack", "source", "quote"} or None."""
-    vol = pack = None
-    for name, text in sources:
-        text = text or ""
-        if not vol:
-            m = _VOL.search(text)
-            if m:
-                vol = (_vol_text(m), name, text[max(0, m.start() - 25): m.end() + 25].strip())
-        if not pack:
-            m = _PACK.search(text)
-            if m and int(m.group(1) or m.group(2)) > 1:
-                pack = (int(m.group(1) or m.group(2)), name, text[max(0, m.start() - 25): m.end() + 15].strip())
+def net_volume(text):
+    """First volume in the text that isn't a serving / per-100 ml / price figure, with its quote."""
+    for m in _VOL.finditer(text or ""):
+        try:
+            v = float(m.group(1).replace(",", "."))
+        except ValueError:
+            continue
+        before = text[max(0, m.start() - 20): m.start()]
+        if v <= 0 or _NOT_NET.search(before) or (m.group(2).lower() in ("ml",) and v < 30):
+            continue
+        return _vol_text(m), text[max(0, m.start() - 25): m.end() + 20].strip()
+    return None
+
+
+def item_size(sources, title=""):
+    """sources: [(name, text)] for the volume, in priority order. Returns {"value", "volume", "pack", "container", "source", "quote"} or None."""
+    vol = None
+    for name, text in sources + [("title", title)]:
+        r = net_volume(text)
+        if r:
+            vol = (r[0], name, r[1])
+            break
+    pack = None
+    m = _PACK_TITLE.search(title or "")
+    if m and int(m.group(1) or m.group(2)) > 1:
+        pack = (int(m.group(1) or m.group(2)), "title", title)
+    else:
+        for name, text in sources:
+            m = _PACK_LINE.search(text or "")
+            if m and int(m.group(1)) > 1:
+                pack = (int(m.group(1)), name, text[max(0, m.start() - 15): m.end() + 10].strip())
+                break
     if not vol and not pack:
         return None
-    cont = ""
-    for name, text in sources:
-        m = _CONT.search(text or "")
-        if m:
-            cont = m.group(1).lower()
-            break
+    c = _CONT.search(title or "")
+    cont = c.group(1).lower() if c else ""
     value = " ".join(x for x in [vol[0] if vol else "", cont] if x) + (f", {pack[0]}-pack" if pack else "")
-    return {"value": value.strip(", "), "volume": vol[0] if vol else "", "pack": pack[0] if pack else 1,
-            "source": "; ".join(sorted({x[1] for x in (vol, pack) if x})),
+    return {"value": value.strip(", "), "volume": vol[0] if vol else "", "pack": pack[0] if pack else 1, "container": cont,
+            "source": "; ".join(dict.fromkeys(x[1] for x in (vol, pack) if x)),
             "quote": " | ".join(x[2] for x in (vol, pack) if x)[:240]}

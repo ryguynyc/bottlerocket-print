@@ -252,9 +252,7 @@ def process(p):
     if label:
         review["abv"] = label
     # Item size for RyanG's list (not written to any product field): label photos, then the maker page, then the title.
-    size = S.item_size([("label photo", " ".join(c["text"] for c in cands if c["from"] != "maker" or c["back"])),
-                        ("maker photo", " ".join(c["text"] for c in cands if c["from"] == "maker")),
-                        ("maker page", (maker or {}).get("text", "")[:20000]), ("title", title)])
+    size = size_of(cands, maker, title)
     if size:
         review["size"] = size
     items = {"bottle": bottle, "front": front, "back": back, "panel": panel_slot, "map": map_slot}
@@ -308,6 +306,43 @@ def maps_only(p):
     return review
 
 
+def size_of(cands, maker, title):
+    return S.item_size([("label photo", " ".join(c["text"] for c in cands if c["from"] != "maker")),
+                        ("maker photo", " ".join(c["text"] for c in cands if c["from"] == "maker")),
+                        ("maker page", (maker or {}).get("text", "")[:20000])], title)
+
+
+def sizes_only(p):
+    """Item size only (no photos made): OCR of the product's photos + maker photos, the maker page, the title; merged into the review."""
+    maker = None
+    if p["mf"].get("brand_url"):
+        try:
+            maker = S.maker_page(p["mf"]["brand_url"])
+        except Exception:  # noqa: BLE001
+            maker = None
+    cands = [{"url": m["image"]["url"], "from": "product"} for m in p["media"] if role(m["alt"]) in ("bottle photo", "front label", "back label")]
+    cands += [{"url": u, "from": "maker"} for u in (maker or {}).get("images", [])[:4]]
+    def read(c):
+        try:
+            c["text"] = S.ocr_regions(c["url"])[0]
+        except Exception:  # noqa: BLE001
+            c["text"] = ""
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        list(pool.map(read, cands))
+    size = size_of(cands, maker, p["title"])
+    try:
+        review = json.loads(p["mf"].get("photo_review") or "null") or {}
+    except json.JSONDecodeError:
+        review = {}
+    if review.get("slots"):
+        if size:
+            review["size"] = size
+        else:
+            review.pop("size", None)
+        S.set_review(p["id"], review)
+    return {"slots": {}, "flags": [f"size: {size['value']} ({size['source']}: {size['quote'][:80]})" if size else "size: not stated"]}
+
+
 def apply_hints(p, hints):
     """Fills brand_url / origin / palette from the generator's hints (only safe, expected values)."""
     if not isinstance(hints, dict):
@@ -335,6 +370,10 @@ def main():
         queued = S.products("tag:photos-queue")
         fresh = [p for p in S.products(f"created_at:>'{since}' AND created_at:<'{until}'") if "photo-review" not in p["tags"] and "photo_backup" not in p["mf"] and p["id"] not in {q["id"] for q in queued}]
         items = (queued + fresh)[:10]
+    elif mode == "sizes":
+        i, n = (int(x) for x in (sys.argv[2] if len(sys.argv) > 2 else "0/1").split("/"))
+        todo = sorted(S.products("status:active", all_pages=True), key=lambda p: p["handle"])
+        items = [p for k, p in enumerate(todo) if k % n == i]
     elif mode == "fill":
         # Whole-store pass, keep-first: every active product without a full photo set yet (only a map, or nothing),
         # skipping ones already approved. "fill 2/6" = shard 2 of 6, so several runs can share the store.
@@ -371,7 +410,7 @@ def main():
         try:
             if "photos-queue" in p["tags"]:
                 S.set_tag(p["id"], "photos-queue", False)  # first, so the schedule doesn't start the same product again
-            r = maps_only(p) if mode == "maps" else process(p)
+            r = maps_only(p) if mode == "maps" else sizes_only(p) if mode == "sizes" else process(p)
             got = ", ".join(r["slots"].keys()) or "nothing"
             line = f"{p['title']}: {got}" + (f" | {'; '.join(r['flags'])}" if r["flags"] else "")
             print(f"::notice title={p['handle']}::{line[:900]}")

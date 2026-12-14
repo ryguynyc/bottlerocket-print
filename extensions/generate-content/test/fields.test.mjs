@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildFields, buildSave, imageChoices, descriptionToHtml, composeDescription, mapTags, styleTag, paletteFor } from '../src/fields.js';
+import { buildFields, buildSave, imageChoices, descriptionToHtml, composeDescription, mapTags, styleTag, paletteFor, originRaw } from '../src/fields.js';
 
 const result = {
   data: {
@@ -108,4 +108,14 @@ test('category tag and colour follow the store', () => {
   assert.equal(paletteFor('Tea', [], ''), 'tea_kombucha');
   assert.equal(paletteFor('Mixers', [], ''), 'rtd');
   assert.equal(paletteFor('Beer', [], ''), 'beer');
+});
+
+test('asks for the origin when the maker gives none, and tags the typed country', () => {
+  const f = buildFields({ title: 'Juni', tags: [], metafields: {} }, { data: { product_Story: 'x' } });
+  const o = f.find((x) => x.id === 'mf:origin');
+  assert.ok(o && o.ask && !o.checked);
+  const typed = { ...o, value: 'USA > California', raw: originRaw('USA > California'), checked: true };
+  const { save, tags } = buildSave('gid://shopify/Product/1', [typed], [], '', {});
+  assert.deepEqual(JSON.parse(save.product.metafields[0].value), ['United States', 'California']);
+  assert.ok(tags.includes('country:United States'));
 });

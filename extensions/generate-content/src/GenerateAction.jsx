@@ -3,7 +3,7 @@ import {render} from 'preact';
 import {useEffect, useRef, useState} from 'preact/hooks';
 import {GENERATOR_URL} from './config.js';
 import {straightenFromUrl} from './pixels.js';
-import {buildFields, buildSave, imageChoices, pickPhotos, productKeywords, SAVE_MUTATION, TAGS_MUTATION, REORDER_MUTATION, DETACH_MEDIA_MUTATION, MEDIA_QUERY, mediaMoves} from './fields.js';
+import {buildFields, buildSave, imageChoices, pickPhotos, productKeywords, SAVE_MUTATION, TAGS_MUTATION, REORDER_MUTATION, DETACH_MEDIA_MUTATION, MEDIA_QUERY, mediaMoves, originRaw} from './fields.js';
 
 export default async () => {
   render(<Extension />, document.body);
@@ -332,7 +332,7 @@ function Extension() {
   }
 
   const toggle = (id, checked) => setFields(fields.map((f) => (f.id === id ? {...f, checked} : f)));
-  const setValue = (id, value) => setFields(fields.map((f) => (f.id === id ? {...f, value, raw: f.kind === 'metafield' && !f.type.startsWith('list') ? value : f.raw} : f)));
+  const setValue = (id, value) => setFields(fields.map((f) => (f.id === id ? {...f, value, checked: f.ask ? Boolean(value.trim()) : f.checked, raw: f.kind !== 'metafield' ? f.raw : f.type.startsWith('list') ? originRaw(value) : value} : f)));
   const setSlot = (src, use) => setSlots((sl) => {
     const next = {product: sl.product === src ? '' : sl.product, label: sl.label === src ? '' : sl.label, back: sl.back === src ? '' : sl.back};
     if (use) next[use] = src;
@@ -414,7 +414,7 @@ function Extension() {
                   <s-checkbox label={f.label + (f.current ? ' (replaces current)' : '')} checked={f.checked} onChange={(e) => toggle(f.id, e.currentTarget.checked)}></s-checkbox>
                   {f.kind === 'description' || f.type === 'multi_line_text_field'
                     ? <s-text-area label="New" labelAccessibilityVisibility="exclusive" rows={f.kind === 'description' ? 6 : 3} value={f.value} onInput={(e) => setValue(f.id, e.currentTarget.value)}></s-text-area>
-                    : (f.kind === 'metafield' && !f.type.startsWith('list'))
+                    : (f.kind === 'metafield' && (!f.type.startsWith('list') || f.ask))
                       ? <s-text-field label="New" labelAccessibilityVisibility="exclusive" value={f.value} onInput={(e) => setValue(f.id, e.currentTarget.value)}></s-text-field>
                       : f.kind === 'compose' ? null : <s-text>{f.value}</s-text>}
                   {f.current && <s-text color="subdued">Current: {String(f.current).slice(0, 300)}</s-text>}

@@ -91,6 +91,24 @@ def bottle_slot(cutout, max_aspect=0.8):
     return canvas.convert("RGB"), {"rotated": rotated, "box": box}
 
 
+def rotate_boxes(boxes, size, angle):
+    """Boxes (x0,y0,x1,y1) moved with the image when it is turned by im.rotate(angle, expand=True)."""
+    if not angle:
+        return list(boxes)
+    w, h = size
+    a = math.radians(angle)
+    c, s_ = math.cos(a), math.sin(a)
+    nw, nh = abs(w * c) + abs(h * s_), abs(w * s_) + abs(h * c)
+    out = []
+    for x0, y0, x1, y1 in boxes:
+        pts = []
+        for x, y in ((x0, y0), (x1, y0), (x0, y1), (x1, y1)):
+            dx, dy = x - w / 2, y - h / 2
+            pts.append((dx * c + dy * s_ + nw / 2, -dx * s_ + dy * c + nh / 2))
+        out.append((min(p[0] for p in pts), min(p[1] for p in pts), max(p[0] for p in pts), max(p[1] for p in pts)))
+    return out
+
+
 def label_window(boxes, product_box, img_size):
     """Square window around the label's biggest text (brand/product name).
 

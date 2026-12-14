@@ -83,7 +83,8 @@ def process(p):
 
     # ── Slot 1: the product shot ──
     order = [c for c in cands if not c["back"]]
-    order.sort(key=lambda c: (-min(c["hits"], 2), 0 if c["from"] == "maker" else 1))
+    # Keep first: the product's current bottle photo, if it passes, is just re-squared. Then the maker's images.
+    order.sort(key=lambda c: (0 if c["from"] == "product bottle photo" else 1, -min(c["hits"], 2), 0 if c["from"] == "maker" else 1))
     bottle = None
     for c in order[:6]:
         if not c["hits"] and c["from"] != "product bottle photo":
@@ -96,8 +97,13 @@ def process(p):
                 cut = load(S.cutout(c["url"])).convert("RGBA")
                 if cut.size != src.size:
                     cut = cut.resize(src.size, Image.LANCZOS)
+            mb = C.keep_main(C.mask_of(cut))
+            if mb and mb[1] <= 0.005 * cut.height:
+                raise ValueError("the top of the product is cut off in this photo")
+            if mb and (mb[3] - mb[1]) < 500:
+                raise ValueError(f"too small ({mb[3] - mb[1]}px tall)")
             img, info = C.bottle_slot(cut, 1.6 if re.search(r"\bpack\b", title, re.I) else 0.8)
-            bottle = {"img": img, "cut": cut, "cand": c, "info": info}
+            bottle = {"img": img, "cut": cut, "cand": c, "info": info, "kept": c["from"] == "product bottle photo"}
             break
         except Exception as e:  # noqa: BLE001
             flags.append(f"bottle candidate failed ({str(e)[:80]})")
@@ -108,7 +114,20 @@ def process(p):
     # Prefer a crop around the label name on the product cut-out (same look on every product).
     # A separate close-up photo is used only when it sits on a plain background (no lifestyle shots).
     front = None
-    if bottle and bottle["cand"]["boxes"] and not bottle["info"]["rotated"]:
+    # Keep first: the product's current front-label photo, if it is a real close-up (label fills the frame, not the whole can).
+    for c in [c for c in cands if c["from"] == "product front label" and c["boxes"] and c["hits"]]:
+        try:
+            im = load(c["url"])
+            mb = C.keep_main(C.mask_of(im))
+            whole = mb and (mb[3] - mb[1]) < 0.92 * im.height and mb[1] > 0.02 * im.height
+            spanw = (max(b[2] for b in c["boxes"]) - min(b[0] for b in c["boxes"])) / im.width
+            if not whole and spanw > 0.4:
+                front = {"img": C.front_slot_from_closeup(im), "src": c["url"], "how": "current front label photo, re-squared", "kept": True}
+            else:
+                flags.append("current front label photo shows the whole product, not a close-up: replaced")
+        except Exception:  # noqa: BLE001
+            pass
+    if not front and bottle and bottle["cand"]["boxes"] and not bottle["info"]["rotated"]:
         box = C.keep_main(C.mask_of(bottle["cut"]))
         w = C.label_window(bottle["cand"]["boxes"], box, bottle["cut"].size)
         named = [b for t, b in bottle["cand"].get("words", []) if S.hits(t, kws)]
@@ -135,10 +154,18 @@ def process(p):
 
     # ── Slot 3: back label: a real photo, else a panel from the maker's page text, checked word for word ──
     back = None
-    for c in [c for c in cands if c["back"]]:
+    backs = [c for c in cands if c["back"]]
+    for c in backs:
+        if "generic panel" in c["text"].lower() or "not the producer" in c["text"].lower():
+            c["skip"] = True
+            flags.append("current back label is a made-up generic panel: replaced")
+    backs.sort(key=lambda c: 0 if c["from"] == "product back label" else 1)  # keep first
+    for c in backs:
+        if c.get("skip"):
+            continue
         if c["from"] == "maker" or c["hits"] or c["from"].startswith("product"):
             try:
-                back = {"img": C.back_slot(load(c["url"]), c.get("words")), "kind": "photo", "src": c["url"]}
+                back = {"img": C.back_slot(load(c["url"]), c.get("words")), "kind": "photo", "src": c["url"], "kept": c["from"] == "product back label"}
                 break
             except Exception:  # noqa: BLE001
                 pass
@@ -173,7 +200,7 @@ def process(p):
         if not item:
             continue
         f = S.upload_jpg(jpg(item["img"]), f"std-{handle}-{key}.jpg", f"{title} – {alt}")
-        slot = {"file_id": f["id"], "url": f["url"]}
+        slot = {"file_id": f["id"], "url": f["url"], "kept": bool(item.get("kept"))}
         if key == "bottle":
             slot.update(source=item["cand"]["url"], rotated=item["info"]["rotated"])
         elif key == "front":

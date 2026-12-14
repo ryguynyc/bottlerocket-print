@@ -19,6 +19,15 @@ const PRODUCT_QUERY = `query P($id: ID!) {
   }
 }`;
 
+// Products list > More actions > "New product with generator": the app creates a draft product first, then runs the same review.
+const CREATE_MUTATION = `mutation C($product: ProductCreateInput!) {
+  productCreate(product: $product) { product { id variants(first: 1) { nodes { id } } } userErrors { field message } }
+}`;
+const VARIANT_MUTATION = `mutation V($productId: ID!, $variants: [ProductVariantsBulkInput!]!) {
+  productVariantsBulkUpdate(productId: $productId, variants: $variants) { userErrors { field message } }
+}`;
+export const PRODUCT_TYPES = ['Wine', 'Wine Proxy', 'Spirits', 'Beer', 'Ready-to-Drink', 'Tea', 'Mixers', 'Bitters & Syrups'];
+
 async function admin(query, variables) {
   const res = await fetch('shopify:admin/api/graphql.json', {method: 'POST', body: JSON.stringify({query, variables})});
   const json = await res.json();
@@ -30,9 +39,14 @@ const HINT_TEXT = {back: 'Back label', upright: 'Straight-on bottle', tilted: 'T
 
 function Extension() {
   const {data, close, auth} = shopify;
-  const productId = data.selected?.[0]?.id;
+  const isNew = !data.selected?.[0]?.id;
+  const [productId, setProductId] = useState(data.selected?.[0]?.id || '');
   const [product, setProduct] = useState(null);
-  const [step, setStep] = useState('loading'); // loading | form | generating | review | saving | done
+  const [newType, setNewType] = useState('');
+  const [newVendor, setNewVendor] = useState('');
+  const [newPrice, setNewPrice] = useState('');
+  const [newBarcode, setNewBarcode] = useState('');
+  const [step, setStep] = useState(isNew ? 'form' : 'loading'); // loading | form | generating | review | saving | done
   const [error, setError] = useState('');
   const [name, setName] = useState('');
   const [url, setUrl] = useState('');
@@ -50,18 +64,51 @@ function Extension() {
   // The running photo check; Save waits for it so a quick Save doesn't skip the photos.
   const checking = useRef(null);
   const [checkingPhotos, setCheckingPhotos] = useState(false);
+  const productState = useRef(null);
+  productState.current = product;
   const slotsRef = useRef(slots);
   slotsRef.current = slots;
 
+  async function loadProduct(id) {
+    const d = await admin(PRODUCT_QUERY, {id});
+    const p = d.product;
+    const mf = {};
+    for (const m of p.metafields.nodes) mf[m.key] = m.value;
+    const prod = {...p, metafields: mf};
+    setProduct(prod);
+    return prod;
+  }
+
+  // New product: create it as a draft (not on sale until staff make it active), then generate as usual.
+  async function createThenGenerate() {
+    setError('');
+    setStep('generating');
+    try {
+      const c = await admin(CREATE_MUTATION, {product: {title: name.trim(), vendor: newVendor.trim() || undefined, productType: newType || undefined, status: 'DRAFT'}});
+      const errs = c.productCreate?.userErrors || [];
+      if (errs.length) throw new Error(errs.map((e) => e.message).join('; '));
+      const id = c.productCreate.product.id;
+      const variant = c.productCreate.product.variants.nodes[0]?.id;
+      const price = newPrice.trim().replace(/^\$/, '');
+      if (variant && (price || newBarcode.trim())) {
+        const v = await admin(VARIANT_MUTATION, {productId: id, variants: [{id: variant, ...(price ? {price} : {}), ...(newBarcode.trim() ? {barcode: newBarcode.trim()} : {})}]});
+        if (v.productVariantsBulkUpdate.userErrors.length) setError(`Product created, but the price/barcode wasn't saved: ${v.productVariantsBulkUpdate.userErrors.map((e) => e.message).join('; ')}`);
+      }
+      setProductId(id);
+      const prod = await loadProduct(id);
+      await generate(prod);
+    } catch (e) {
+      setError(String(e.message || e));
+      setStep('form');
+    }
+  }
+
   useEffect(() => {
+    if (isNew) return;
     (async () => {
       try {
-        const d = await admin(PRODUCT_QUERY, {id: productId});
-        const p = d.product;
-        const mf = {};
-        for (const m of p.metafields.nodes) mf[m.key] = m.value;
-        const prod = {...p, metafields: mf};
-        setProduct(prod);
+        const prod = await loadProduct(productId);
+        const p = prod, mf = prod.metafields;
         const vendor = p.vendor && !p.title.toLowerCase().includes(p.vendor.toLowerCase()) ? `${p.vendor} ` : '';
         setName(`${vendor}${p.title}`.trim());
         setUrl(mf.brand_url || '');
@@ -73,7 +120,8 @@ function Extension() {
     })();
   }, []);
 
-  async function generate() {
+  async function generate(prodArg) {
+    const product = prodArg?.id ? prodArg : productState.current;
     setError('');
     if (!GENERATOR_URL) { setError('The generator connection is not set up yet.'); return; }
     setStep('generating');
@@ -299,7 +347,8 @@ function Extension() {
   const warnings = result ? Object.entries(result.gates || {}).filter(([, v]) => /VERIFY|REJECT/i.test(String(v))) : [];
 
   let primary = null;
-  if (step === 'form') primary = <s-button slot="primary-action" variant="primary" disabled={!name.trim()} onClick={generate}>Generate</s-button>;
+  if (step === 'form' && isNew && !productId) primary = <s-button slot="primary-action" variant="primary" disabled={!name.trim() || !newType} onClick={createThenGenerate}>Create draft and generate</s-button>;
+  else if (step === 'form') primary = <s-button slot="primary-action" variant="primary" disabled={!name.trim()} onClick={() => generate()}>Generate</s-button>;
   if (step === 'generating') primary = <s-button slot="primary-action" variant="primary" loading>Generating…</s-button>;
   if (step === 'review' || step === 'saving') {
     primary = <s-button slot="primary-action" variant="primary" loading={step === 'saving'} disabled={!tickedCount && !checkingPhotos} onClick={save}>{checkingPhotos && !photoCount ? 'Save (photos still being checked)' : `Save ${tickedCount} to product`}</s-button>;
@@ -307,7 +356,7 @@ function Extension() {
   if (step === 'done') primary = <s-button slot="primary-action" variant="primary" onClick={close}>Done</s-button>;
 
   return (
-    <s-admin-action heading="Generate content" loading={step === 'loading'}>
+    <s-admin-action heading={isNew ? 'New product with generator' : 'Generate content'} loading={step === 'loading'}>
       <s-stack direction="block" gap="base">
         {error && <s-banner tone="critical" heading="Something went wrong">{error}</s-banner>}
 
@@ -316,6 +365,20 @@ function Extension() {
             <s-text>Researches this product and writes its description, tasting notes, story, details and photos. You review everything before it saves.</s-text>
             <s-text-field label="Product name (brand and name)" value={name} disabled={step === 'generating'} onInput={(e) => setName(e.currentTarget.value)}></s-text-field>
             <s-url-field label="Brand's product page (optional; check it's this exact product, or clear it)" value={url} disabled={step === 'generating'} onInput={(e) => setUrl(e.currentTarget.value)}></s-url-field>
+            {isNew && !productId && (
+              <s-stack direction="block" gap="base">
+                <s-select label="Product type" value={newType} disabled={step === 'generating'} onChange={(e) => setNewType(e.currentTarget.value)}>
+                  <s-option value="">Choose…</s-option>
+                  {PRODUCT_TYPES.map((t) => <s-option key={t} value={t}>{t}</s-option>)}
+                </s-select>
+                <s-text-field label="Brand / vendor (optional)" value={newVendor} disabled={step === 'generating'} onInput={(e) => setNewVendor(e.currentTarget.value)}></s-text-field>
+                <s-stack direction="inline" gap="base">
+                  <s-text-field label="Price (optional)" value={newPrice} disabled={step === 'generating'} onInput={(e) => setNewPrice(e.currentTarget.value)}></s-text-field>
+                  <s-text-field label="Barcode / UPC (optional)" value={newBarcode} disabled={step === 'generating'} onInput={(e) => setNewBarcode(e.currentTarget.value)}></s-text-field>
+                </s-stack>
+                <s-text color="subdued">The product is created as a draft, so it isn't on sale until you make it active.</s-text>
+              </s-stack>
+            )}
             {step === 'generating' && (
               <s-stack direction="inline" gap="small" alignItems="center">
                 <s-spinner accessibilityLabel="Generating"></s-spinner>
@@ -390,7 +453,8 @@ function Extension() {
 
         {step === 'done' && (
           <s-banner tone="success" heading="Saved">
-            {saved} item{saved === 1 ? '' : 's'} saved to this product. Refresh the page to see them.
+            {saved} item{saved === 1 ? '' : 's'} saved to this product. {isNew ? 'It is a draft: add stock and make it active when ready.' : 'Refresh the page to see them.'}
+            {isNew && productId ? <s-link href={`shopify://admin/products/${productId.split('/').pop()}`}>Open the new product</s-link> : null}
           </s-banner>
         )}
       </s-stack>

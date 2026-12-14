@@ -1,12 +1,5 @@
-# Batch 1, run 2b: label-name crop first, back photos cropped to the nutrition column, panel casing tidied
-# Batch 1 (RyanG, Dec 13 2026): edit this list and push to run the next 10 into the review queue.
+# Batch 1, run 3: redo 4 (styled photos skipped, back photo cropped on panel headings)
 free-spirits-the-spirit-of-bourbon
-oddbird-gsm
 curious-elixirs-curious-no-6
-kolonne-null-riesling
-fever-tree-tonic-water
-athletic-brewing-co-run-wild-0-5-ipa
 aplos-ease
-pentire-adrift
-acala-red-sparkling-tea
-wilfred-s-non-alcoholic-aperitif
+athletic-brewing-co-run-wild-0-5-ipa

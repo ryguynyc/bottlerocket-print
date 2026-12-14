@@ -74,12 +74,14 @@ def straighten(im):
     return im, 0.0
 
 
-def bottle_slot(cutout):
+def bottle_slot(cutout, max_aspect=0.8):
     """Slot 1 from a background-removed product image."""
     im, rotated = straighten(cutout)
     box = keep_main(mask_of(im))
     if not box:
         raise ValueError("no product in the image")
+    if (box[2] - box[0]) > max_aspect * (box[3] - box[1]):
+        raise ValueError("styled photo (props or a glass beside the product), not a pack shot")
     im = im.crop(box)
     w, h = im.size
     sc = min(HEIGHT / h, MAX_W / w)
@@ -142,11 +144,15 @@ def front_slot_from_closeup(im):
 NUTRI = re.compile(r"nutrition|ingredients|serving|calories|energy|kcal|carbohydrate|sugars|sodium|protein|fat|daily value|per 100", re.I)
 
 
+ANCHOR = re.compile(r"nutrition facts|nutrition information|serving size|servings per|amount per|% ?daily value|^\s*ingredients|typical values|per 100 ?ml", re.I)
+
+
 def nutrition_box(words, size):
     """The column of a back image that holds the nutrition facts + ingredients (drops marketing panels beside it)."""
     W, H = size
-    hit = [b for t, b in (words or []) if NUTRI.search(t or "")]
-    if len(hit) < 2:
+    # Anchor on panel headings only: words like "calories" also turn up in marketing copy beside the panel.
+    hit = [b for t, b in (words or []) if ANCHOR.search(t or "")]
+    if not hit:
         return None
     nx0, nx1 = min(b[0] for b in hit), max(b[2] for b in hit)
     cw = nx1 - nx0

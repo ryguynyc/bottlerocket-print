@@ -10,6 +10,7 @@ Nothing goes live here. Each product gets brdry.photo_review (json) + the "photo
 import datetime as dt
 import io
 import json
+import re
 import sys
 import traceback
 import urllib.parse
@@ -84,7 +85,7 @@ def process(p):
     order = [c for c in cands if not c["back"]]
     order.sort(key=lambda c: (-min(c["hits"], 2), 0 if c["from"] == "maker" else 1))
     bottle = None
-    for c in order[:4]:
+    for c in order[:6]:
         try:
             src = load(c["url"])
             if C.has_clear_background(src):
@@ -93,7 +94,7 @@ def process(p):
                 cut = load(S.cutout(c["url"])).convert("RGBA")
                 if cut.size != src.size:
                     cut = cut.resize(src.size, Image.LANCZOS)
-            img, info = C.bottle_slot(cut)
+            img, info = C.bottle_slot(cut, 1.6 if re.search(r"\bpack\b", title, re.I) else 0.8)
             bottle = {"img": img, "cut": cut, "cand": c, "info": info}
             break
         except Exception as e:  # noqa: BLE001

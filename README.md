@@ -25,3 +25,4 @@ PayGo-style receiving. Staff enter the Shopify purchase order in the supplier's 
 - Data: variant (size) metafields `brdry.order_unit`, `order_qty_per_unit`, `order_unit_cost`, `order_case_upc`, `order_supplier`, `order_supplier_sku`.
 - Needs API 2026-10 (purchase orders are read-only in the API) and the inventory scopes in `shopify.app.toml`; approve them in Shopify admin after the deploy.
 - If part of a transfer was already received or shipped in Shopify, the tool stops and says to finish it on Shopify's transfer page.
+- Starting values: `ordering/seed.json` (Qty per Unit, supplier, supplier SKU from the PayGo export, matched by SKU) is written once by `.github/workflows/ordering-seed.yml` after merge. It never overwrites a size that already has a Qty / Unit.

@@ -1,0 +1,26 @@
+name: Fill "Ordering by the case" from PayGo
+on:
+  push:
+    branches: [main]
+    paths: ["ordering/**", ".github/workflows/ordering-seed.yml"]
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Only count, write nothing"
+        type: boolean
+        default: false
+jobs:
+  seed:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Fill Unit / Qty per Unit / supplier (never overwrites)
+        env:
+          SHOP: ethc-tyw77f-bp.myshopify.com
+          CLIENT_ID: 880568b87da2bef745603ad19896d3ad
+          SHOPIFY_CLIENT_SECRET: ${{ secrets.SHOPIFY_CLIENT_SECRET }}
+          CLIENT_SECRET: ${{ secrets.SHOPIFY_CLIENT_SECRET }}
+          DRY_RUN: ${{ inputs.dry_run && '1' || '' }}
+        run: node ordering/seed.mjs

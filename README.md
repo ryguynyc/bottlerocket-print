@@ -15,3 +15,14 @@ Runs the Bottlerocket Dry generator (`dry-generate`) for one product, shows a re
 - Photos: on Save, the chosen bottle photo and back label go to the bridge's `/images` route: background removed with Replicate (BiRefNet), stored in Shopify Files, then squared on white (`pad_color`) and the front label cropped (`crop=region`, boxes from Florence-2 OCR) by Shopify's image CDN. About 0.3¢ per photo. Needs repo secret `REPLICATE_API_TOKEN`.
 - Repo secrets: `GENERATOR_API_KEY` (the engine's `x-api-key`), plus the existing `SHOPIFY_CLIENT_SECRET`, `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`.
 - The app asks for `write_products` and `write_files`; approve it in Shopify admin after the deploy.
+
+## Receive delivery by the case (Products → More actions)
+
+PayGo-style receiving. Staff enter the Shopify purchase order in the supplier's units (for example 2 cases at the case price), then open **Products → More actions → Receive delivery (by the case)**, pick the PO and check each line's Unit, Qty/Unit, Unit cost and Units received. Receive turns cases into bottles (1 case of 12 = 12 bottles), receives them on the PO's linked transfer (or straight into Available when the PO has no transfer), sets Cost per item to the cost per bottle, and remembers the numbers on the product.
+
+- Code: `extensions/receive-delivery` (logic in `src/cases.js`, tests: `node --test extensions/receive-delivery/test/cases.test.mjs`).
+- Product page card **Ordering by the case**: `extensions/case-ordering`. Pin it once on a product page (the ⋯ app blocks menu).
+- Data: variant (size) metafields `brdry.order_unit`, `order_qty_per_unit`, `order_unit_cost`, `order_case_upc`, `order_supplier`, `order_supplier_sku`.
+- Needs API 2026-10 (purchase orders are read-only in the API) and the inventory scopes in `shopify.app.toml`; approve them in Shopify admin after the deploy.
+- If part of a transfer was already received or shipped in Shopify, the tool stops and says to finish it on Shopify's transfer page.
+- Starting values: `ordering/seed.json` (Qty per Unit, supplier, supplier SKU from the PayGo export, matched by SKU) is written once by `.github/workflows/ordering-seed.yml` after merge. It never overwrites a size that already has a Qty / Unit.

@@ -137,6 +137,16 @@ def test_rotate_boxes_follow_the_image():
         assert all(abs(x - y) <= 3 for x, y in zip(b, bb)), (ang, b, bb)
 
 
+def test_generator_hints_fill_fields():
+    import run as R
+    p = {"mf": {"palette": "white_wine"}}
+    R.apply_hints(p, {"brand_url": "https://woodys.wine/products/x", "origin": ["United States", "California"], "palette": "rose"})
+    assert p["mf"] == {"brand_url": "https://woodys.wine/products/x", "origin": '["United States", "California"]', "palette": "rose"}
+    q = {"mf": {}}
+    R.apply_hints(q, {"brand_url": "javascript:x", "palette": "Rose; rm"})
+    assert q["mf"] == {}
+
+
 if __name__ == "__main__":
     for k, v in list(globals().items()):
         if k.startswith("test_"):

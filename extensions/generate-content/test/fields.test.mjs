@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildFields, buildSave, imageChoices, descriptionToHtml, composeDescription, mapTags, styleTag, paletteFor, originRaw } from '../src/fields.js';
+import { buildFields, buildSave, imageChoices, descriptionToHtml, composeDescription, mapTags, styleTag, paletteFor, originRaw, photoHints, freshReview } from '../src/fields.js';
 
 const result = {
   data: {
@@ -118,4 +118,22 @@ test('asks for the origin when the maker gives none, and tags the typed country'
   const { save, tags } = buildSave('gid://shopify/Product/1', [typed], [], '', {});
   assert.deepEqual(JSON.parse(save.product.metafields[0].value), ['United States', 'California']);
   assert.ok(tags.includes('country:United States'));
+});
+
+test('photo job hints come from what Generate found', () => {
+  const fields = [
+    { id: 'mf:brand_url', raw: 'https://woodys.wine/products/x' },
+    { id: 'mf:origin', raw: '[]' },
+    { id: 'mf:origin', raw: '["United States","California"]', ask: true },
+    { id: 'mf:palette', raw: 'rose' },
+  ];
+  assert.deepEqual(photoHints(fields, { metafields: {} }, ''), { brand_url: 'https://woodys.wine/products/x', origin: ['United States', 'California'], palette: 'rose' });
+  assert.deepEqual(photoHints([], { metafields: { origin: '["France"]', palette: 'red_wine' } }, 'https://maker.com/p'), { brand_url: 'https://maker.com/p', origin: ['France'], palette: 'red_wine' });
+});
+
+test('only a review made by this window counts', () => {
+  const now = Date.parse('2026-12-14T18:40:00Z');
+  assert.ok(freshReview(JSON.stringify({ created: '2026-12-14T18:41:30Z', slots: { bottle: {} } }), now));
+  assert.equal(freshReview(JSON.stringify({ created: '2026-12-14T17:00:00Z', slots: { bottle: {} } }), now), null);
+  assert.equal(freshReview('', now), null);
 });

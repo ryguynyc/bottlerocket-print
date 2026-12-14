@@ -40,6 +40,6 @@ jobs:
           npx shopify app deploy --allow-updates 2>&1 | tee deploy-out.txt
           s=${PIPESTATUS[0]}
           if [ "$s" -ne 0 ]; then
-            sed -E 's/\x1b\[[0-9;]*[A-Za-z]//g' deploy-out.txt | grep -v '^[[:space:]│╭╰─]*$' | tail -30 | while IFS= read -r l; do echo "::error::$l"; done
+            sed -E 's/\x1b\[[0-9;]*[A-Za-z]//g' deploy-out.txt | grep -v '^[[:space:]│╭╰─]*$' | tail -40 | tr '\n' ' ' | sed 's/^/::error title=Deploy output::/'; echo
           fi
           exit $s

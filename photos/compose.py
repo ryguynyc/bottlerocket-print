@@ -130,6 +130,28 @@ def front_slot_from_window(cutout, window):
     return canvas.resize((S, S), Image.LANCZOS)
 
 
+def contain(im, box=None, fit=1800):
+    """Crop to box (if given) and CONTAIN it on the 2000 white square: nothing of the crop is cut off."""
+    base = flat(im)
+    if box:
+        x0, y0, x1, y1 = [int(v) for v in box]
+        base = base.crop((max(0, x0), max(0, y0), min(base.width, x1), min(base.height, y1)))
+    sc = min(fit / base.width, fit / base.height)
+    base = base.resize((max(1, round(base.width * sc)), max(1, round(base.height * sc))), Image.LANCZOS)
+    canvas = Image.new("RGB", (S, S), "white")
+    canvas.paste(base, ((S - base.width) // 2, (S - base.height) // 2))
+    return canvas
+
+
+def label_box(boxes, product_box):
+    """The whole front label: full bottle width at the label, from the top of the label text to its bottom, plus a margin."""
+    px0, py0, px1, py1 = product_box
+    ph = py1 - py0
+    y0 = min(b[1] for b in boxes) - 0.06 * ph
+    y1 = max(b[3] for b in boxes) + 0.06 * ph
+    return (px0 - 0.02 * (px1 - px0), max(py0, y0), px1 + 0.02 * (px1 - px0), min(py1, y1))
+
+
 def front_slot_from_closeup(im):
     """Slot 2 from a photo that is already a label close-up: trim, centre-square crop, 2000."""
     base = flat(im)
@@ -169,7 +191,7 @@ def nutrition_box(words, size):
 def back_slot(im, words=None):
     """Slot 3 from a real back-label / nutrition image: whole panel, 100px margin."""
     base = flat(im)
-    nb = nutrition_box(words, base.size)
+    nb = None  # RyanG: show the WHOLE back label (no crop to the nutrition column)
     if nb:
         base = base.crop(nb)
         im = base
@@ -250,9 +272,20 @@ def tidy_case(p):
 
 
 def render_panel(p):
+    """Narrows the panel until it is about square, so short panels fill the 2000 frame like the back photos."""
+    best = None
+    for w in (1100, 960, 840, 740, 660):
+        im, ratio = _render_panel(p, w)
+        best = im
+        if ratio >= 0.85:
+            break
+    return best
+
+
+def _render_panel(p, width_units):
     """p: {header, serving:[..], calories:[label, value], rows:[[label, value, indent?]], ingredients, allergens, source}."""
     p = tidy_case(p)
-    PW = int(1100 * K)
+    PW = int(width_units * K)
     pad = int(40 * K)
     inner = PW - 2 * pad
     tmp = Image.new("RGB", (PW, 8000), "white")
@@ -272,7 +305,10 @@ def render_panel(p):
         y += int((h + 10) * K)
 
     header = p.get("header") or "Nutrition Facts"
-    text(header, _f("x", 96 if len(header) < 16 else 72))
+    hs = 96 if len(header) < 16 else 72
+    while hs > 40 and t.textlength(header, font=_f("x", hs)) > inner:
+        hs -= 4  # narrow panels: the title always fits
+    text(header, _f("x", hs))
     rule(4)
     for s in p.get("serving") or []:
         text(s, _f("r", 34))
@@ -287,10 +323,15 @@ def render_panel(p):
     for r in p.get("rows") or []:
         lab, val = r[0], r[1]
         ind = len(r) > 2 and r[2]
+        dv = r[3] if len(r) > 3 and r[3] else ""
         fo = _f("r", 34) if ind else _f("b", 34)
-        text(lab, fo, x=pad + (40 if ind else 0), right=val)
+        text(f"{lab}  {val}" if dv else lab, fo, x=pad + (40 if ind else 0), right=dv or val)
         t.line((pad, y - 6 * K, PW - pad, y - 6 * K), fill="black", width=2 * K)
     rule(10)
+    if p.get("notes"):
+        for line in _wrap(t, p["notes"], _f("r", 26), inner):
+            text(line, _f("r", 26))
+        rule(4)
     if p.get("ingredients"):
         for line in _wrap(t, "INGREDIENTS: " + p["ingredients"], _f("r", 30), inner):
             text(line, _f("r", 30))
@@ -305,8 +346,9 @@ def render_panel(p):
     y += pad
     panel = tmp.crop((0, 0, PW, y))
     ImageDraw.Draw(panel).rectangle((0, 0, PW - 1, y - 1), outline="black", width=6 * K)
+    ratio = y / PW
     sc = min(1800 / PW, 1800 / y)
     panel = panel.resize((int(PW * sc), int(y * sc)), Image.LANCZOS)
     im = Image.new("RGB", (S, S), "white")
     im.paste(panel, ((S - panel.width) // 2, (S - panel.height) // 2))
-    return im
+    return im, ratio

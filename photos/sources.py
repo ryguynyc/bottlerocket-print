@@ -256,7 +256,9 @@ def norm(s):
 
 PANEL_PROMPT = """You copy a drink's nutrition facts from its maker's product page text. Copy labels and values EXACTLY as written there (same words, e.g. "Total carbs" stays "Total carbs"), never compute, convert, rename or guess. Leave out anything you can't copy word for word.
 If the page is not in English, copy everything in the page's own language (do NOT translate) and name the language in "language".
-Return ONLY JSON: {"found": true|false, "language": "English", "serving": ["..."], "calories": ["Calories" or "Energy", "value as written"], "rows": [["Total Carbohydrate", "5g"], ["Sugars", "4g", true]], "ingredients": "ingredient list exactly as written, without the word Ingredients", "allergens": "allergen/warning sentence exactly as written, or empty"}
+Return ONLY JSON: {"found": true|false, "language": "English", "serving": ["..."], "calories": ["Calories" or "Energy", "value as written"], "rows": [["Total Carbohydrate", "5g", false, "2%"], ["Sugars", "4g", true, ""]], "notes": "other lines exactly as written (e.g. Not a significant source of ...), or empty", "ingredients": "ingredient list exactly as written, without the word Ingredients", "allergens": "every allergen / Contains / May contain / warning sentence exactly as written, joined with a space, or empty"}
+Include EVERY nutrition row the page lists (vitamins and minerals too), with its % Daily Value as the 4th item when the page gives one, the servings line(s), the full ingredient list and every allergen or warning line.
+"serving" is the one header the values refer to (e.g. "Per 100ml" or "Serving size 12 fl oz"). If the table has several columns (e.g. 50ml / 100ml / 500ml), use only the per 100ml column's values (else the per serving column) and put just that column's header in "serving".
 Use "found": false when the page has no nutrition facts and no ingredient list. Indented sub-rows (like Sugars under Carbohydrate) get true as a third item.
 
 PAGE TEXT:
@@ -281,16 +283,32 @@ def nutrition_excerpt(text, limit=9000):
     return (out or text)[:limit]
 
 
-def extract_panel(text):
-    raw = llm(PANEL_PROMPT + nutrition_excerpt(text))
-    m = re.search(r"\{[\s\S]*\}", raw)
-    if not m:
+LAST_READ = {"why": ""}
+
+
+def parse_json(raw):
+    """First JSON object in the reply. The model sometimes adds words or a second object after it, which a greedy {...} match chokes on."""
+    i = raw.find("{")
+    while i >= 0:
+        try:
+            return json.JSONDecoder().raw_decode(raw[i:])[0]
+        except json.JSONDecodeError:
+            i = raw.find("{", i + 1)
+    return None
+
+
+def extract_panel(text, title=""):
+    who = (f"\nThe product is \"{title}\". If the page shows panels for several products or versions (e.g. a Light version too), copy only this product's panel.\n") if title else ""
+    raw = llm(PANEL_PROMPT.replace("\nPAGE TEXT:", who + "\nPAGE TEXT:") + nutrition_excerpt(text))
+    p = parse_json(raw)
+    if not isinstance(p, dict):
+        LAST_READ["why"] = "reader reply wasn't readable: " + re.sub(r"\s+", " ", raw)[:120]
         return None
-    try:
-        p = json.loads(m.group(0))
-    except json.JSONDecodeError:
+    if not p.get("found"):
+        LAST_READ["why"] = "reader said the page has none"
         return None
-    return p if p.get("found") else None
+    LAST_READ["why"] = ""
+    return p
 
 
 def panel_check(p, page):
@@ -314,6 +332,10 @@ def panel_check(p, page):
         p["calories"] = None
     rows = []
     for r in p.get("rows") or []:
+        r = list(r)
+        if len(r) > 3 and r[3] and not on(r[3]):
+            notes.append(f'left out % daily value "{r[3]}" for {r[0]}')
+            r[3] = ""
         if on(r[1]) and label_on(r[0]):
             rows.append(r)
         else:
@@ -324,6 +346,9 @@ def panel_check(p, page):
         if len(r) > 2 and r[2] and not any(not (len(x) > 2 and x[2]) for x in rows[:k]):
             r = [r[0], r[1]]
         kept.append(r)
+    # The calories/energy line is shown big above the rows: don't repeat it as a row.
+    cal = norm((p.get("calories") or ["", ""])[1]) if p.get("calories") else ""
+    kept = [r for r in kept if not (cal and norm(r[1]) == cal) and not re.match(r"^(calories|energy|energetin)", norm(r[0]))]
     p["rows"] = kept
     ing = (p.get("ingredients") or "").strip().rstrip(".")
     if ing and not on(ing):
@@ -335,6 +360,11 @@ def panel_check(p, page):
         notes.append("left out the allergen line (not word for word on the page)")
         al = ""
     p["allergens"] = al
+    nt = (p.get("notes") or "").strip().rstrip(".")
+    if nt and not on(nt):
+        notes.append("left out a footnote (not word for word on the page)")
+        nt = ""
+    p["notes"] = nt
     ok = bool(p.get("calories") or ing)
     if not ok:
         notes.insert(0, "neither calories nor ingredients could be verified")
@@ -428,7 +458,7 @@ def translate_panel(p):
     for r in q.get("rows") or []:
         en = label_en(r[0])
         if en:
-            rows.append([en, r[1], en.startswith("of which")])
+            rows.append([en, r[1], en.startswith("of which")] + list(r[3:4]))
         else:
             notes.append(f'left out "{r[0]} {r[1]}" (no fixed translation)')
     q["rows"] = rows

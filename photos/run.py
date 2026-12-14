@@ -23,6 +23,7 @@ import sources as S
 
 ROLES = ("bottle photo", "front label", "back label")
 SLOTS = (("bottle", "bottle photo"), ("front", "front label"), ("back", "back label"), ("panel", "nutrition panel"), ("map", "origin map"))
+BADGES = re.compile(r"\bgold\b|\bsilver\b|\bbronze\b|\bawards?\b|\bmedal|\bwinner\b|best of|\bcompetition\b", re.I)
 NUTRITION_SHOWN = re.compile(r"nutrition facts|nutrition information|calories|kcal|energy|serving size|per 100", re.I)
 
 
@@ -91,6 +92,9 @@ def process(p):
     for c in order[:6]:
         if not c["hits"] and c["from"] != "product bottle photo":
             continue  # a photo with none of the product's name on it may be a cocktail or mood shot
+        if BADGES.search(c["text"]):
+            flags.append(f"skipped a photo with award badges over the product ({c['from']})")
+            continue
         try:
             src = load(c["url"])
             if C.has_clear_background(src):
@@ -181,7 +185,7 @@ def process(p):
         pass
     elif maker and maker.get("text"):
         try:
-            panel = S.extract_panel(maker["text"])
+            panel = S.extract_panel(maker["text"], title) or S.extract_panel(maker["text"], title)  # one retry: the reader is not deterministic
         except Exception as e:  # noqa: BLE001
             panel = None
             flags.append(f"nutrition reader failed ({str(e)[:80]})")
@@ -205,7 +209,7 @@ def process(p):
             else:
                 flags.append("no nutrition panel: the maker's nutrition text didn't match word for word (" + "; ".join(problems[:3]) + ")")
         else:
-            flags.append("no nutrition panel: the maker publishes no nutrition facts or ingredients")
+            flags.append("no nutrition panel: " + (S.LAST_READ["why"] or "the maker publishes no nutrition facts or ingredients"))
 
     # ── Slot 5: origin map, re-placed on the standard white square (theme hides it from the gallery) ──
     map_slot = None
@@ -216,6 +220,16 @@ def process(p):
             except Exception as e:  # noqa: BLE001
                 flags.append(f"origin map failed ({str(e)[:80]})")
             break
+    if not map_slot and not any(role(m["alt"]) == "origin map" for m in p["media"]):
+        # No map yet: draw one in the store's map style and the product's category colour.
+        try:
+            import maps
+            origin = json.loads(p["mf"].get("origin") or "[]")
+            drawn, shows = maps.draw_map(origin, p["mf"].get("palette") or "")
+            map_slot = {"img": C.map_slot(drawn), "src": f"drawn from brdry.origin ({', '.join(origin)}), Natural Earth shapes", "kept": False}
+            flags.append(f"origin map drawn: {shows} in the {p['mf'].get('palette') or 'default'} colour")
+        except Exception as e:  # noqa: BLE001
+            flags.append(f"no origin map: {str(e)[:120]}")
 
     # ── Store the new photos in Files (not on the product) and queue them for review ──
     review = {"version": 1, "created": dt.datetime.utcnow().isoformat(timespec="seconds") + "Z", "slots": {}, "flags": flags}
@@ -235,7 +249,7 @@ def process(p):
         else:
             slot.update(source=item["src"], **({"kind": item["kind"]} if "kind" in item else {}))
         review["slots"][key] = slot
-    if remove_back and "back" not in review["slots"]:
+    if remove_back and "back" not in review["slots"] and ("panel" in review["slots"] or any(c.get("skip") and not "/files/std-" in c["url"] for c in backs)):
         review["remove"] = ["back"]  # approve takes the made-up / misplaced back label off
     S.set_review(p["id"], review)  # also when nothing was found, so the review screen shows why
     return review

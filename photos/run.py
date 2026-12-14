@@ -10,6 +10,7 @@ Nothing goes live here. Each product gets brdry.photo_review (json) + the "photo
 import datetime as dt
 import io
 import json
+import os
 import re
 import sys
 import traceback
@@ -284,6 +285,18 @@ def maps_only(p):
     return review
 
 
+def apply_hints(p, hints):
+    """Fills brand_url / origin / palette from the generator's hints (only safe, expected values)."""
+    if not isinstance(hints, dict):
+        return
+    if isinstance(hints.get("brand_url"), str) and hints["brand_url"].startswith("https://"):
+        p["mf"]["brand_url"] = hints["brand_url"]
+    if isinstance(hints.get("origin"), list) and hints["origin"]:
+        p["mf"]["origin"] = json.dumps([str(x) for x in hints["origin"]][:4])
+    if isinstance(hints.get("palette"), str) and re.fullmatch(r"[a-z_]{1,20}", hints["palette"]):
+        p["mf"]["palette"] = hints["palette"]
+
+
 def main():
     mode = sys.argv[1] if len(sys.argv) > 1 else "batch"
     if mode == "check":
@@ -295,9 +308,9 @@ def main():
         # Products made in the last 20 minutes are usually still being generated (Save adds photos-queue): wait for that.
         until = (dt.datetime.utcnow() - dt.timedelta(minutes=20)).strftime("%Y-%m-%dT%H:%M:%SZ")
         # Products the generator just filled (tag photos-queue, re-run even if already in review: the maker page may be new),
-        # then products created in the last 3 hours. At most 10 an hour (Replicate's rate limit).
+        # then products created in the last 3 hours (not ones whose photos were already approved, e.g. in Generate). At most 10 an hour (Replicate's rate limit).
         queued = S.products("tag:photos-queue")
-        fresh = [p for p in S.products(f"created_at:>'{since}' AND created_at:<'{until}'") if "photo-review" not in p["tags"] and p["id"] not in {q["id"] for q in queued}]
+        fresh = [p for p in S.products(f"created_at:>'{since}' AND created_at:<'{until}'") if "photo-review" not in p["tags"] and "photo_backup" not in p["mf"] and p["id"] not in {q["id"] for q in queued}]
         items = (queued + fresh)[:10]
     else:
         handles = [h.strip() for a in sys.argv[2:] for h in a.replace(",", " ").split() if h.strip()]
@@ -308,6 +321,13 @@ def main():
                 items.append(found[0])
             else:
                 print(f"::warning::No product with handle {h}")
+    # Generate starts this job before Save: what it found (maker page, origin, colour) stands in for the product's fields.
+    try:
+        hints = json.loads(os.environ.get("PHOTO_HINTS") or "{}") if mode in ("batch", "maps") else {}
+    except json.JSONDecodeError:
+        hints = {}
+    for p in items:
+        apply_hints(p, hints)
     summary = []
     for p in items:
         try:

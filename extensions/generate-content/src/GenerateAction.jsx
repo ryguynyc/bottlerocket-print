@@ -3,7 +3,8 @@ import {render} from 'preact';
 import {useEffect, useRef, useState} from 'preact/hooks';
 import {GENERATOR_URL} from './config.js';
 import {straightenFromUrl} from './pixels.js';
-import {buildFields, buildSave, imageChoices, pickPhotos, productKeywords, SAVE_MUTATION, TAGS_MUTATION, REORDER_MUTATION, DETACH_MEDIA_MUTATION, MEDIA_QUERY, mediaMoves, originRaw} from './fields.js';
+import {buildFields, buildSave, imageChoices, pickPhotos, productKeywords, SAVE_MUTATION, TAGS_MUTATION, REORDER_MUTATION, DETACH_MEDIA_MUTATION, MEDIA_QUERY, mediaMoves, originRaw, photoHints, freshReview} from './fields.js';
+import {approve, REVIEW_QUERY, SLOT_LABEL} from './photoReview.js';
 
 export default async () => {
   render(<Extension />, document.body);
@@ -26,6 +27,7 @@ const CREATE_MUTATION = `mutation C($product: ProductCreateInput!) {
 const VARIANT_MUTATION = `mutation V($productId: ID!, $variants: [ProductVariantsBulkInput!]!) {
   productVariantsBulkUpdate(productId: $productId, variants: $variants) { userErrors { field message } }
 }`;
+export const UNTAG_MUTATION = `mutation T($id: ID!, $tags: [String!]!) { tagsRemove(id: $id, tags: $tags) { userErrors { message } } }`;
 export const PRODUCT_TYPES = ['Wine', 'Wine Proxy', 'Spirits', 'Beer', 'Ready-to-Drink', 'Tea', 'Mixers', 'Bitters & Syrups'];
 
 async function admin(query, variables) {
@@ -59,6 +61,11 @@ function Extension() {
   const [photoNote, setPhotoNote] = useState('');
   const [replacePhotos, setReplacePhotos] = useState(true);
   const [saved, setSaved] = useState(0);
+  const [addedPhotos, setAddedPhotos] = useState(0);
+  // The 5-photo set, made while you review the text (photo job started by Generate), shown here and added on Save.
+  const [photoJob, setPhotoJob] = useState({status: 'idle'}); // idle | making | ready | off
+  const [usePhotos, setUsePhotos] = useState(true);
+  const photoPoll = useRef(0);
   // Photo cleanup started as soon as a photo is picked, so Save doesn't wait for it.
   const prepared = useRef({});
   // The running photo check; Save waits for it so a quick Save doesn't skip the photos.
@@ -149,10 +156,34 @@ function Extension() {
       setHints({});
       setPhotoNote('');
       setStep('review');
+      startPhotos(product, buildFields(product, json));
     } catch (e) {
       setError(String(e.message || e));
       setStep('form');
     }
+  }
+
+  // Starts the photo job with what Generate found, then watches the product for its finished photo set.
+  async function startPhotos(prod, flds) {
+    const run = ++photoPoll.current;
+    if (!prod?.handle) { setPhotoJob({status: 'off', why: 'no product handle'}); return; }
+    const since = Date.now();
+    setPhotoJob({status: 'making', since});
+    try {
+      const base = GENERATOR_URL.replace(/\/+$/, '');
+      const r = await fetch(`${base}/photos`, {method: 'POST', headers: {'content-type': 'application/json', authorization: `Bearer ${await auth.idToken()}`},
+        body: JSON.stringify({handle: prod.handle, hints: photoHints(flds, prod, url.trim())})});
+      const j = await r.json().catch(() => ({}));
+      if (!j.started) { setPhotoJob({status: 'off', why: j.reason || j.message || `answered ${r.status}`}); return; }
+    } catch (e) { setPhotoJob({status: 'off', why: String(e.message || e)}); return; }
+    for (let i = 0; i < 45 && photoPoll.current === run; i++) { // up to ~6 minutes
+      await new Promise((res) => setTimeout(res, 8000));
+      if (photoPoll.current !== run) return;
+      const d = await admin(REVIEW_QUERY, {id: prod.id}).catch(() => null);
+      const review = freshReview(d?.product?.review?.value, since);
+      if (review) { setPhotoJob({status: 'ready', review}); return; }
+    }
+    if (photoPoll.current === run) setPhotoJob({status: 'off', why: 'took longer than 6 minutes'});
   }
 
   // Reads the text on each photo and suggests the first one that looks like a back label.
@@ -318,11 +349,31 @@ function Extension() {
         const moves = mediaMoves(m?.product?.media?.nodes || []);
         if (moves.length) await admin(REORDER_MUTATION, {id: productId, moves}).catch(() => null);
       }
-      // Start the 5-photo job now (falls back to the 10-minute schedule through the photos-queue tag).
-      try {
-        const base = GENERATOR_URL.replace(/\/+$/, '');
-        await fetch(`${base}/photos`, {method: 'POST', headers: {'content-type': 'application/json', authorization: `Bearer ${await auth.idToken()}`}, body: JSON.stringify({handle: product?.handle})});
-      } catch { /* the schedule picks it up */ }
+      const base = GENERATOR_URL.replace(/\/+$/, '');
+      const dispatch = async (body) => {
+        try {
+          await fetch(`${base}/photos`, {method: 'POST', headers: {'content-type': 'application/json', authorization: `Bearer ${await auth.idToken()}`}, body: JSON.stringify({handle: product?.handle, ...body})});
+        } catch { /* the 10-minute schedule picks it up through the photos-queue tag */ }
+      };
+      const ready = photoJob.status === 'ready';
+      photoPoll.current++; // stop watching
+      let addedPhotos = 0;
+      if (ready) {
+        // The photo set is already made: no second job.
+        await admin(UNTAG_MUTATION, {id: productId, tags: ['photos-queue']}).catch(() => null);
+        if (usePhotos) {
+          setPhotoNote('Adding the photos…');
+          await approve(productId);
+          addedPhotos = Object.keys(photoJob.review.slots).length;
+          // Origin typed in here: draw the map now; it waits in the Photo review box.
+          const typed = fields.find((f) => f.id === 'mf:origin' && f.ask && f.checked);
+          if (typed && !photoJob.review.slots.map) await dispatch({mode: 'maps'});
+        }
+      } else {
+        // Not finished yet: start (again) from the saved product; the set appears in the Photo review box.
+        await dispatch({});
+      }
+      setAddedPhotos(addedPhotos);
       setSaved(n);
       setStep('done');
     } catch (e) {
@@ -358,7 +409,10 @@ function Extension() {
   else if (step === 'form') primary = <s-button slot="primary-action" variant="primary" disabled={!name.trim()} onClick={() => generate()}>Generate</s-button>;
   if (step === 'generating') primary = <s-button slot="primary-action" variant="primary" loading>Generating…</s-button>;
   if (step === 'review' || step === 'saving') {
-    primary = <s-button slot="primary-action" variant="primary" loading={step === 'saving'} onClick={save}>{tickedCount ? `Save ${tickedCount} to product and make photos` : 'Make the standard photos'}</s-button>;
+    const nPhotos = photoJob.status === 'ready' && usePhotos ? Object.keys(photoJob.review.slots).length : 0;
+    const label = photoJob.status === 'making' ? `Save ${tickedCount} (photos still being made)`
+      : nPhotos ? `Save ${tickedCount} and ${nPhotos} photo${nPhotos === 1 ? '' : 's'}` : `Save ${tickedCount} to product`;
+    primary = <s-button slot="primary-action" variant="primary" loading={step === 'saving'} disabled={!tickedCount && !nPhotos} onClick={save}>{label}</s-button>;
   }
   if (step === 'done') primary = <s-button slot="primary-action" variant="primary" onClick={close}>Done</s-button>;
 
@@ -405,7 +459,33 @@ function Extension() {
                 {warnings.map(([g, v]) => <s-paragraph key={g}>{g}: {String(v)}</s-paragraph>)}
               </s-banner>
             )}
-            <s-banner tone="info" heading="Photos">After you save, the standard photo set is made automatically: the bottle on white, a front-label close-up, the back label or a nutrition panel from the maker's facts, and the origin map. It appears in the Photo review box on this product in a few minutes, and nothing goes live until you approve it there.</s-banner>
+            <s-box padding="small" border="base" borderRadius="base">
+              <s-stack direction="block" gap="small">
+                <s-heading>Photos</s-heading>
+                {photoJob.status === 'making' && (
+                  <s-stack direction="inline" gap="small" alignItems="center">
+                    <s-spinner accessibilityLabel="Making photos"></s-spinner>
+                    <s-text color="subdued">Making the standard photos from the maker's page: bottle on white, front label, back label or nutrition panel, origin map. About 1 to 2 minutes; they'll show here. You can check the text meanwhile.</s-text>
+                  </s-stack>
+                )}
+                {photoJob.status === 'ready' && (
+                  <s-stack direction="block" gap="small">
+                    <s-grid gridTemplateColumns="repeat(5, 1fr)" gap="small">
+                      {['bottle', 'front', 'back', 'panel', 'map'].map((k) => (
+                        <s-stack key={k} direction="block" gap="small-100">
+                          {photoJob.review.slots[k] ? <s-image src={photoJob.review.slots[k].url} alt={SLOT_LABEL[k]} aspectRatio="1" objectFit="contain" borderRadius="base"></s-image> : null}
+                          <s-text color="subdued">{photoJob.review.slots[k] ? SLOT_LABEL[k] : `No ${SLOT_LABEL[k].toLowerCase()}`}</s-text>
+                        </s-stack>
+                      ))}
+                    </s-grid>
+                    {photoJob.review.flags?.length > 0 && <s-text tone="warning">{photoJob.review.flags.join(' · ')}</s-text>}
+                    {!photoJob.review.slots.map && fields.some((f) => f.id === 'mf:origin' && f.ask) && <s-text color="subdued">Type the origin above and the map is drawn after you save (it shows in the product's Photo review box).</s-text>}
+                    <s-checkbox label="Add these photos to the product on Save (they replace the current bottle, label and back photos; only these are added)" checked={usePhotos} onChange={(e) => setUsePhotos(e.currentTarget.checked)}></s-checkbox>
+                  </s-stack>
+                )}
+                {photoJob.status === 'off' && <s-text color="subdued">The photos couldn't be made here ({photoJob.why}). They'll be made after you save and wait in this product's Photo review box.</s-text>}
+              </s-stack>
+            </s-box>
             {!fields.length && <s-text>Nothing new: everything the generator found matches what's already on the product.</s-text>}
             {fields.length > 0 && <s-text color="subdued">Ticked fields will be saved. Fields that already have content are unticked; tick them to replace.</s-text>}
             {fields.map((f) => (
@@ -461,7 +541,7 @@ function Extension() {
 
         {step === 'done' && (
           <s-banner tone="success" heading="Saved">
-            {saved} item{saved === 1 ? '' : 's'} saved to this product. {isNew ? 'It is a draft: add stock and make it active when ready.' : 'Refresh the page to see them.'} The standard photos will be in this product's Photo review box in a few minutes.
+            {saved} item{saved === 1 ? '' : 's'} saved to this product. {isNew ? 'It is a draft: add stock and make it active when ready.' : 'Refresh the page to see them.'} {addedPhotos ? `${addedPhotos} standard photos added.` : "The standard photos will be in this product's Photo review box in a few minutes."}
             {isNew && productId ? <s-link href={`shopify://admin/products/${productId.split('/').pop()}`}>Open the new product</s-link> : null}
           </s-banner>
         )}

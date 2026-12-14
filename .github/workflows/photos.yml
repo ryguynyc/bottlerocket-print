@@ -9,6 +9,9 @@ on:
         description: "batch, maps (redraw only the origin map, adds it to the review), check (tag Needs photos) or report (check + CSV with OCR of back labels)"
         required: false
         default: batch
+      hints:
+        description: "JSON the generator found before Save (brand_url, origin, palette), used in place of the product's own fields"
+        required: false
   push:
     paths: ["photos/batch.txt"]
   pull_request:
@@ -16,7 +19,7 @@ on:
   schedule:
     - cron: "*/10 * * * *" # every 10 minutes: generated (photos-queue) and new products into the review queue
     - cron: "41 9 * * 1"   # Mondays: tag off-standard products "Needs photos"
-concurrency: { group: "photos-${{ github.event_name }}", cancel-in-progress: false }
+concurrency: { group: "photos-${{ github.event_name }}-${{ inputs.handles }}", cancel-in-progress: false }
 jobs:
   run:
     runs-on: ubuntu-latest
@@ -34,9 +37,10 @@ jobs:
       - run: python test_photos.py
       - name: Batch
         if: (github.event_name == 'workflow_dispatch' && (inputs.mode == 'batch' || inputs.mode == 'maps')) || github.event_name == 'push'
+        env: { IN_HANDLES: "${{ inputs.handles }}", IN_MODE: "${{ inputs.mode }}", PHOTO_HINTS: "${{ inputs.hints }}" }
         run: |
           # batch.txt: one handle per line, # lines ignored; a line "mode: maps" redraws only the origin maps
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then H="${{ inputs.handles }}"; M="${{ inputs.mode }}"
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then H="$IN_HANDLES"; M="$IN_MODE"
           else H=$(grep -v -e '^#' -e '^mode:' batch.txt | tr '\n' ' '); M=$(grep -m1 '^mode:' batch.txt | cut -d: -f2 | tr -d ' '); fi
           python run.py ${M:-batch} $H
       - name: New products

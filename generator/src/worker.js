@@ -6,6 +6,7 @@ import { verifySessionToken } from "./auth.js";
 import { applyMakerAbv, pageText } from "./abv.js";
 import { applyMakerWarnings } from "./warnings.js";
 import { mismatchName, sameProduct } from "./match.js";
+import { cleanHints } from "./photohints.js";
 import { processImage, uploadImage } from "./images.js";
 
 const CORS = {
@@ -44,11 +45,14 @@ export default {
       try { b = await request.json(); } catch { return json({ status: "error", message: "Bad JSON" }, 400); }
       const handle = String(b.handle || "");
       if (!/^[a-z0-9][a-z0-9-]{0,254}$/.test(handle)) return json({ status: "error", message: "Bad handle" }, 400);
+      // mode batch = the 5-photo set (Generate starts it before Save, with what it found); maps = only the map (origin typed in).
+      const mode = b.mode === "maps" ? "maps" : "batch";
+      const hints = cleanHints(b.hints);
       if (!env.GH_DISPATCH_TOKEN) return json({ status: "success", started: false, reason: "no GitHub token: the 10-minute schedule picks it up" });
       const r = await fetch("https://api.github.com/repos/ryguynyc/bottlerocket-print/actions/workflows/photos.yml/dispatches", {
         method: "POST",
         headers: { authorization: `Bearer ${env.GH_DISPATCH_TOKEN}`, accept: "application/vnd.github+json", "user-agent": "bottlerocket-generator", "content-type": "application/json" },
-        body: JSON.stringify({ ref: "main", inputs: { mode: "batch", handles: handle } }),
+        body: JSON.stringify({ ref: "main", inputs: { mode, handles: handle, hints: JSON.stringify(hints) } }),
       });
       return json({ status: "success", started: r.status === 204, ...(r.status === 204 ? {} : { reason: `GitHub answered ${r.status}` }) });
     }

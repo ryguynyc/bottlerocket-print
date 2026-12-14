@@ -338,3 +338,25 @@ export function originRaw(text = '') {
   if (parts[0]) parts[0] = COUNTRY_FIX[parts[0].toLowerCase()] || parts[0];
   return JSON.stringify(parts);
 }
+
+/** What the photo job needs before Save (it reads the product otherwise): maker page, origin, category colour. */
+export function photoHints(fields = [], product = null, typedUrl = '') {
+  const f = (id) => fields.find((x) => x.id === id);
+  const mf = product?.metafields || {};
+  const https = (u) => (/^https:\/\//i.test(String(u || '').trim()) ? String(u).trim() : '');
+  const brand_url = https(f('mf:brand_url')?.raw) || https(typedUrl) || https(mf.brand_url);
+  let origin = [];
+  for (const o of fields.filter((x) => x.id === 'mf:origin').map((x) => x.raw).concat(mf.origin || '[]')) {
+    try { const v = JSON.parse(o || '[]'); if (Array.isArray(v) && v.length) { origin = v; break; } } catch { /* next */ }
+  }
+  const palette = f('mf:palette')?.raw || mf.palette || '';
+  return { ...(brand_url ? { brand_url } : {}), ...(origin.length ? { origin } : {}), ...(palette ? { palette } : {}) };
+}
+
+/** A photo review made after `since` (ms), i.e. by the job this window started. */
+export function freshReview(value, since) {
+  try {
+    const r = value ? JSON.parse(value) : null;
+    return r?.slots && Date.parse(r.created) >= since - 60_000 ? r : null;
+  } catch { return null; }
+}

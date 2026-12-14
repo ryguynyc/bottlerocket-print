@@ -101,15 +101,12 @@ def test_tidy_case_keeps_words():
 
 
 def test_translated_panel_keeps_numbers():
-    page = "100 ml maistingumas: Energetinė vertė 57 kJ / 13 kcal Riebalai 0 g Angliavandeniai 3,1 g iš kurių cukrūs 3,0 g Sudedamosios dalys: vanduo, vynas"
-    p = {"language": "Lithuanian", "serving": ["100 ml maistingumas"], "calories": ["Energetinė vertė", "57 kJ / 13 kcal"],
-         "rows": [["Riebalai", "0 g"], ["iš kurių cukrūs", "3,0 g", True]], "ingredients": "vanduo, vynas"}
-    assert S.panel_check(p, page)[0]
-    old = S.llm
-    S.llm = lambda x: "water, wine"
-    try:
-        q = S.translate_panel(p)
-    finally:
-        S.llm = old
+    p = {"language": "lt-LT", "serving": ["100 ml maistingumas"], "calories": ["Energetinė vertė", "57 kJ / 13 kcal"],
+         "rows": [["Riebalai", "0 g"], ["iš kurių sočiosios riebalų rūgštys", "0 g"], ["iš kurių cukrūs", "3,22 g"], ["Keistas", "1 g"]],
+         "ingredients": "vanduo, sultys (mėlynių*, aronijų*), pankolio sėklos*, rožių ekstraktas*"}
+    q, notes = S.translate_panel(p)
+    assert S.lang_name("lt-LT") == "Lithuanian"
     assert q["serving"] == ["Per 100 ml"] and q["calories"] == ["Energy", "57 kJ / 13 kcal"]
-    assert q["rows"][1][:2] == ["of which sugars", "3,0 g"] and q["ingredients"] == "water, wine"
+    assert [r[0] for r in q["rows"]] == ["Fat", "of which saturates", "of which sugars"] and "Keistas" in notes[0]
+    assert q["ingredients"] == "Water, juice (blueberry*, aronia (chokeberry)*), fennel seeds*, rose extract*", q["ingredients"]
+    assert S.translate_panel(dict(p, ingredients="vanduo, nežinomas"))[0]["ingredients"] == ""

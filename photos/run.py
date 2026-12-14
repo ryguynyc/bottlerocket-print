@@ -129,9 +129,12 @@ def process(p):
             pass
     if not front and bottle and bottle["cand"]["boxes"] and not bottle["info"]["rotated"]:
         box = C.keep_main(C.mask_of(bottle["cut"]))
-        w = C.label_window(bottle["cand"]["boxes"], box, bottle["cut"].size)
+        # Ignore text on the neck/capsule when the body has text too (sparkling-wine style bottles).
+        bxs = bottle["cand"]["boxes"]
+        body = [b for b in bxs if ((b[1] + b[3]) / 2 - box[1]) >= 0.35 * (box[3] - box[1])]
+        w = C.label_window(body or bxs, box, bottle["cut"].size)
         named = [b for t, b in bottle["cand"].get("words", []) if S.hits(t, kws)]
-        if w and named and all(((b[1] + b[3]) / 2 - box[1]) < 0.35 * (box[3] - box[1]) for b in named):
+        if w and not body and named and all(((b[1] + b[3]) / 2 - box[1]) < 0.35 * (box[3] - box[1]) for b in named):
             flags.append("label name found only on the neck; no front label close-up")
             w = None
         if w:
@@ -179,10 +182,13 @@ def process(p):
             ok, problems, quote = S.panel_check(panel, maker["text"])
             if ok:
                 domain = urllib.parse.urlparse(maker["url"]).netloc.replace("www.", "")
-                lang = (panel.get("language") or "English").strip()
+                lang = S.lang_name(panel.get("language") or "English")
                 if lang.lower() not in ("english", "en"):
-                    panel = S.translate_panel(panel)
-                    flags.append(f"back label translated from {lang}: numbers and {lang} words checked on the maker's page; check the English wording")
+                    panel, tnotes = S.translate_panel(panel)
+                    flags.append(f"back label translated from {lang} with a fixed word list: numbers and {lang} words checked on the maker's page")
+                    flags += ["back label: " + n for n in tnotes]
+                    if "*" in panel.get("ingredients", "") and re.search(r"\*\s*ekologišk", maker["text"], re.I):
+                        panel["ingredients"] += ". *Organic"
                     panel["source"] = f"Translated from {lang}. Nutrition and ingredients as published by {p.get('vendor') or 'the maker'} ({domain}), {today}."
                 else:
                     panel["source"] = f"Nutrition and ingredients as published by {p.get('vendor') or 'the maker'} ({domain}), {today}."

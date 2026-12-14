@@ -357,21 +357,81 @@ TEXT:
 """
 
 
+LANG_NAMES = {"lt": "Lithuanian", "de": "German", "fr": "French", "it": "Italian", "es": "Spanish", "nl": "Dutch", "sv": "Swedish", "da": "Danish"}
+
+
+def lang_name(x):
+    x = (x or "").strip()
+    return LANG_NAMES.get(x.lower().split("-")[0], x) if len(x) <= 5 else x
+
+
+# Stem dictionaries: deterministic, so a translation can be checked. Anything unknown is left out, never guessed.
+LABEL_STEMS = [  # (all stems must appear, English)
+    (("soč",), "of which saturates"), (("cukr", "iš"), "of which sugars"), (("riebal",), "Fat"),
+    (("angliavand",), "Carbohydrate"), (("cukr",), "Sugars"), (("baltym",), "Protein"),
+    (("druska",), "Salt"), (("skaidul",), "Fibre"), (("energ",), "Energy"), (("maisting",), "Per 100 ml"),
+]
+TERM_STEMS = {
+    "vanduo": "water", "sultys": "juice", "mėlyn": "blueberry", "juodųjų serbent": "blackcurrant", "aronij": "aronia (chokeberry)",
+    "fermentuota arbata": "fermented tea", "cukrus": "sugar", "arbatos": "teas", "arbata": "tea", "kinrož": "hibiscus",
+    "pu-erh": "pu-erh", "assam": "assam", "baltoji": "white", "žalioji": "green", "juodoji": "black",
+    "angliarūgšt": "carbon dioxide", "prieskoniai": "spices", "cinamon": "cinnamon", "anyž": "anise", "imbier": "ginger",
+    "kardamon": "cardamom", "gvazdikėl": "cloves", "juodieji pipirai": "black pepper", "pankolio sėkl": "fennel seeds",
+    "druska": "salt", "rožių ekstrakt": "rose extract", "citrinų rūgšt": "citric acid", "ekologišk": "organic",
+}
+
+
+def label_en(lab):
+    n = norm(lab)
+    for stems, en in LABEL_STEMS:
+        if all(st in n for st in stems):
+            return en
+    return None
+
+
+def terms_en(text):
+    """Translate an ingredient list term by term; None if any term is unknown."""
+    out = []
+    for part in re.split(r"([,;:()]|\.\s)", text):
+        core = part.strip()
+        if not core or re.fullmatch(r"[,;:()]|\.", core):
+            out.append(part)
+            continue
+        star = "*" if core.endswith("*") else ""
+        key = norm(core.rstrip("*"))
+        en = next((v for k, v in sorted(TERM_STEMS.items(), key=lambda kv: -len(kv[0])) if key.startswith(k) or key == k), None)
+        if en is None:
+            return None
+        out.append((" " if part.startswith(" ") else "") + en + star + (" " if part.endswith(" ") else ""))
+    s = "".join(out)
+    return s[:1].upper() + s[1:]
+
+
 def translate_panel(p):
-    """Words to English after the original was verified on the page. Labels: fixed glossary first, then a literal translation."""
-    lang = p.get("language") or "the original language"
-    t = lambda x: llm(TRANSLATE_PROMPT.replace("{lang}", lang) + x).strip().strip('"')
-    lab = lambda x: gloss(x) or t(x)
-    q = dict(p)
+    """Words to English after the original was verified on the page: fixed stem dictionaries only.
+    Returns (panel, notes). Lines whose words aren't in the dictionaries are left out and listed."""
+    q, notes = dict(p), []
     q["original"] = {k: p.get(k) for k in ("serving", "calories", "rows", "ingredients", "allergens")}
     if q.get("calories"):
-        q["calories"] = [lab(q["calories"][0]), q["calories"][1]]
-    q["rows"] = [[lab(r[0]), r[1]] + list(r[2:]) for r in q.get("rows") or []]
-    q["serving"] = [gloss(x) or t(x) for x in q.get("serving") or []]
-    for k in ("ingredients", "allergens"):
-        if q.get(k):
-            q[k] = t(q[k])
-    return q
+        q["calories"] = [label_en(q["calories"][0]) or "Energy", q["calories"][1]]
+    rows = []
+    for r in q.get("rows") or []:
+        en = label_en(r[0])
+        if en:
+            rows.append([en, r[1], en.startswith("of which")])
+        else:
+            notes.append(f'left out "{r[0]} {r[1]}" (no fixed translation)')
+    q["rows"] = rows
+    q["serving"] = [x for x in (label_en(x) for x in q.get("serving") or []) if x]
+    if q.get("ingredients"):
+        en = terms_en(q["ingredients"])
+        if en is None:
+            notes.append("left out the ingredient list (a word has no fixed translation)")
+        q["ingredients"] = en or ""
+    if q.get("allergens"):
+        notes.append("left out the allergen line (no fixed translation)")
+        q["allergens"] = ""
+    return q, notes
 
 
 def cross_check(p, mf):

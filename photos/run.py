@@ -53,7 +53,8 @@ def note(msg):
 
 def process(p):
     title, handle = p["title"], p["handle"]
-    kws = S.keywords(title, p.get("vendor", ""))
+    # Name words on the photo tell the product apart from mood shots. When the title is only the brand (e.g. "Juni"), use the brand.
+    kws = S.keywords(title, p.get("vendor", "")) or S.keywords(title) or S.keywords(p.get("vendor", ""))
     flags, srcs = [], {}
     today = dt.date.today().isoformat()
 

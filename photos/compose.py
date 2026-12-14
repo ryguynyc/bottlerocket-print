@@ -305,7 +305,10 @@ def _render_panel(p, width_units):
         y += int((h + 10) * K)
 
     header = p.get("header") or "Nutrition Facts"
-    text(header, _f("x", 96 if len(header) < 16 else 72))
+    hs = 96 if len(header) < 16 else 72
+    while hs > 40 and t.textlength(header, font=_f("x", hs)) > inner:
+        hs -= 4  # narrow panels: the title always fits
+    text(header, _f("x", hs))
     rule(4)
     for s in p.get("serving") or []:
         text(s, _f("r", 34))

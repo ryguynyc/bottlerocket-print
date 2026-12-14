@@ -4,13 +4,9 @@
 # kolonne-null-riesling fever-tree-tonic-water athletic-brewing-co-run-wild-0-5-ipa aplos-ease pentire-adrift
 # acala-red-sparkling-tea wilfred-s-non-alcoholic-aperitif
 # Dec 14: pentire-adrift acala-red-sparkling-tea re-run for back labels (in review)
-free-spirits-the-spirit-of-bourbon
-oddbird-gsm
-curious-elixirs-curious-no-6
-kolonne-null-riesling
-fever-tree-tonic-water
-athletic-brewing-co-run-wild-0-5-ipa
-aplos-ease
-pentire-adrift
-acala-red-sparkling-tea
+# redo 5: panel title fit, no repeated calories row, Fever-Tree panel retry
 wilfred-s-non-alcoholic-aperitif
+athletic-brewing-co-run-wild-0-5-ipa
+bero-shandy-variety-12-pack
+fever-tree-tonic-water
+heineken-0-0-6-pack

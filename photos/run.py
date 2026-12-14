@@ -185,7 +185,7 @@ def process(p):
         pass
     elif maker and maker.get("text"):
         try:
-            panel = S.extract_panel(maker["text"])
+            panel = S.extract_panel(maker["text"]) or S.extract_panel(maker["text"])  # one retry: the reader is not deterministic
         except Exception as e:  # noqa: BLE001
             panel = None
             flags.append(f"nutrition reader failed ({str(e)[:80]})")
@@ -249,7 +249,7 @@ def process(p):
         else:
             slot.update(source=item["src"], **({"kind": item["kind"]} if "kind" in item else {}))
         review["slots"][key] = slot
-    if remove_back and "back" not in review["slots"]:
+    if remove_back and "back" not in review["slots"] and ("panel" in review["slots"] or any(c.get("skip") and not "/files/std-" in c["url"] for c in backs)):
         review["remove"] = ["back"]  # approve takes the made-up / misplaced back label off
     S.set_review(p["id"], review)  # also when nothing was found, so the review screen shows why
     return review

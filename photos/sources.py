@@ -330,6 +330,9 @@ def panel_check(p, page):
         if len(r) > 2 and r[2] and not any(not (len(x) > 2 and x[2]) for x in rows[:k]):
             r = [r[0], r[1]]
         kept.append(r)
+    # The calories/energy line is shown big above the rows: don't repeat it as a row.
+    cal = norm((p.get("calories") or ["", ""])[1]) if p.get("calories") else ""
+    kept = [r for r in kept if not (cal and norm(r[1]) == cal) and not re.match(r"^(calories|energy|energetin)", norm(r[0]))]
     p["rows"] = kept
     ing = (p.get("ingredients") or "").strip().rstrip(".")
     if ing and not on(ing):

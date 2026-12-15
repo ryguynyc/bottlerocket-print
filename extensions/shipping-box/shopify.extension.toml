@@ -1,0 +1,12 @@
+api_version = "2026-07"
+
+[[extensions]]
+name = "Shipping box"
+handle = "shipping-box"
+type = "ui_extension"
+
+# Order page card: which shipper box to pack the order in and its estimated weight,
+# from RyanG's UPS Shipping Cheat Sheet (see src/packing.js).
+[[extensions.targeting]]
+module = "./src/ShippingBoxBlock.jsx"
+target = "admin.order-details.block.render"

@@ -45,11 +45,12 @@ test("flag off: outside Manhattan returns nothing (live UPS rates do it)", async
   assert.deepEqual(out.rates, []);
 });
 
-test("flag on: outside Manhattan gets per-box rate; Manhattan keeps delivery only", async () => {
+test("flag on: outside Manhattan gets per-box rate; Manhattan gets delivery + ground", async () => {
   const cfg = { ...CONFIG, perBoxShipping: true };
   const out = await handleRateRequest({ rate: { destination: dest("TX", "75201"), items: [wine(1)] } }, async () => null, cfg);
   assert.equal(out.rates[0].service_name, "UPS Ground, 1 box");
   const mh = await handleRateRequest({ rate: { destination: { country: "US", province: "NY", postal_code: "10011", address1: "5 W 19th St" }, items: [{ ...wine(1), price: 2500 }] } }, async () => null, cfg);
-  assert.equal(mh.rates.length, 1);
+  assert.equal(mh.rates.length, 2);
   assert.match(mh.rates[0].service_name, /delivery/i);
+  assert.equal(mh.rates[1].service_name, "UPS Ground, 1 box");
 });

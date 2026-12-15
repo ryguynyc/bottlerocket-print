@@ -215,6 +215,7 @@ export async function handleRateRequest(body, geocode, cfg = CONFIG) {
   const country = String(rate.destination?.country || "US").toUpperCase();
   if (country !== "US") return { rates: [] };
   const { zone } = await zoneForDestination(rate.destination, geocode);
-  if (zone === 0 && cfg.perBoxShipping) return { rates: shippingRates(rate) };
-  return { rates: ratesFor(zone, rate.items) };
+  // Dec 15 2026 (RyanG): Manhattan addresses can choose ground shipping too, next to same-day delivery.
+  const ship = cfg.perBoxShipping ? shippingRates(rate) : [];
+  return { rates: [...ratesFor(zone, rate.items), ...ship] };
 }

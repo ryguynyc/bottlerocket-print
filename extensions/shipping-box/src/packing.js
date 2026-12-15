@@ -1,0 +1,59 @@
+// Picks the shipper box for an order from RyanG's UPS Shipping Cheat Sheet (Dec 2026 rules):
+// - Regular bottles: 1, 2, 3 bottle boxes; 4-6 bottles go in the 6-bottle box (no 4-bottle box);
+//   7-12 in the 12-bottle box; over 12 starts another box.
+// - Cans and small bottles (355 mL or less) with no big bottles: 11x11x14 can box, up to 12 units each.
+// - Mixed: a pack of small items fills 2 bottle slots, a single small item 1 slot.
+// Product weights are the full pack (set Dec 15 2026); a unit weighing 2 lb or more is a "big bottle".
+// Empty box weights = sheet's packed weight minus about 3 lb a bottle.
+
+export const BOXES = {
+  1: {name: '1-bottle shipper', size: '15 x 7 x 5', tare: 2},
+  2: {name: '2-bottle shipper', size: '15 x 11 x 5', tare: 2},
+  3: {name: '3-bottle shipper', size: '20 x 12 x 6', tare: 3},
+  6: {name: '6-bottle shipper', size: '20 x 12 x 9', tare: 2},
+  12: {name: '12-bottle shipper', size: '20 x 14 x 12', tare: 6},
+};
+export const CAN_BOX = {name: 'Can box', size: '11 x 11 x 14', tare: 2};
+const CANS_PER_BOX = 12;
+
+export function packCount(title = '') {
+  const m = String(title).match(/(\d+)\s*-?\s*pack/i);
+  return m ? Math.max(1, parseInt(m[1], 10)) : 1;
+}
+
+export function toPounds(w) {
+  if (!w || !w.value) return 0;
+  const f = {POUNDS: 1, OUNCES: 1 / 16, KILOGRAMS: 2.20462, GRAMS: 0.00220462}[w.unit] ?? 1;
+  return w.value * f;
+}
+
+function bottleBox(slots) {
+  for (const k of [1, 2, 3, 6, 12]) if (slots <= k) return BOXES[k];
+  return BOXES[12];
+}
+
+/** items: [{title, quantity, weightLb}] where weightLb is one product (the whole pack). */
+export function planBoxes(items) {
+  let bottles = 0, smallUnits = 0, smallSlots = 0, productLb = 0;
+  const missing = [];
+  for (const it of items) {
+    const q = it.quantity || 0;
+    if (!q) continue;
+    const units = packCount(it.title);
+    if (!it.weightLb) missing.push(it.title);
+    productLb += (it.weightLb || 0) * q;
+    const perUnit = (it.weightLb || 0) / units;
+    if (perUnit >= 2) bottles += units * q;
+    else { smallUnits += units * q; smallSlots += (units > 1 ? 2 : 1) * q; }
+  }
+  const boxes = [];
+  if (bottles === 0 && smallUnits > 0) {
+    for (let n = Math.ceil(smallUnits / CANS_PER_BOX); n > 0; n--) boxes.push(CAN_BOX);
+  } else {
+    let slots = bottles + smallSlots;
+    while (slots > 12) { boxes.push(BOXES[12]); slots -= 12; }
+    if (slots > 0) boxes.push(bottleBox(slots));
+  }
+  const totalLb = productLb + boxes.reduce((s, b) => s + b.tare, 0);
+  return {boxes, bottles, smallUnits, productLb, totalLb: Math.round(totalLb * 4) / 4, missing};
+}

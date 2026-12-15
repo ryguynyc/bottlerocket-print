@@ -1,7 +1,7 @@
 // Picks the shipper box for an order from RyanG's UPS Shipping Cheat Sheet (Dec 2026 rules):
 // - Regular bottles: 1, 2, 3 bottle boxes; 4-6 bottles go in the 6-bottle box (no 4-bottle box);
 //   7-12 in the 12-bottle box; over 12 starts another box.
-// - Cans and small bottles (355 mL or less) with no big bottles: 11x11x14 can box, up to 12 units each.
+// - Items under 375 mL with no big bottles: small items boxes (see below).
 // - Mixed: a pack of small items fills 2 bottle slots, a single small item 1 slot.
 // Product weights are the full pack; a unit weighing 2 lb or more is a "big bottle".
 // Dec 15 2026 (RyanG's packed-weight chart): every 375 mL-1 L bottle weighs 3.5 lb, and the empty box
@@ -14,8 +14,10 @@ export const BOXES = {
   6: {name: '6-bottle shipper', size: '20 x 12 x 9', tare: 0},
   12: {name: '12-bottle shipper', size: '20 x 14 x 12', tare: 0},
 };
-export const CAN_BOX = {name: 'Can box', size: '11 x 11 x 14', tare: 2};
-const CANS_PER_BOX = 12;
+// Under 375 mL (RyanG Dec 15 2026): up to 6 items in the 11 x 11 x 14 box, up to 24 in the
+// 11 x 18 x 22 box; the 25th item starts a new box.
+export const CAN_BOX = {name: 'Small items box (6)', size: '11 x 11 x 14', tare: 2};
+export const BIG_CAN_BOX = {name: 'Small items box (24)', size: '11 x 18 x 22', tare: 3};
 
 export function packCount(title = '') {
   const m = String(title).match(/(\d+)\s*-?\s*pack/i);
@@ -49,7 +51,9 @@ export function planBoxes(items) {
   }
   const boxes = [];
   if (bottles === 0 && smallUnits > 0) {
-    for (let n = Math.ceil(smallUnits / CANS_PER_BOX); n > 0; n--) boxes.push(CAN_BOX);
+    let left = smallUnits;
+    while (left > 24) { boxes.push(BIG_CAN_BOX); left -= 24; }
+    if (left > 0) boxes.push(left <= 6 ? CAN_BOX : BIG_CAN_BOX);
   } else {
     let slots = bottles + smallSlots;
     while (slots > 12) { boxes.push(BOXES[12]); slots -= 12; }

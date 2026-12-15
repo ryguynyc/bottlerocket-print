@@ -35,28 +35,40 @@ function bottleBox(slots) {
   return BOXES[12];
 }
 
-/** items: [{title, quantity, weightLb}] where weightLb is one product (the whole pack). */
+/**
+ * items: [{key?, title, quantity, weightLb}] where weightLb is one product (the whole pack).
+ * Fills boxes product by product (a pack is never split), bottles and small items separately.
+ * Each box lists the items in it ({key, title, quantity}) so the order can be split one box per label.
+ */
 export function planBoxes(items) {
   let bottles = 0, smallUnits = 0, productLb = 0;
   const missing = [];
+  const groups = {bottles: [], small: []};
   for (const it of items) {
     const q = it.quantity || 0;
     if (!q) continue;
     const units = packCount(it.title);
     if (!it.weightLb) missing.push(it.title);
     productLb += (it.weightLb || 0) * q;
-    const perUnit = (it.weightLb || 0) / units;
-    if (perUnit >= 2) bottles += units * q;
-    else smallUnits += units * q;
+    const big = (it.weightLb || 0) / units >= 2;
+    if (big) bottles += units * q; else smallUnits += units * q;
+    groups[big ? 'bottles' : 'small'].push({...it, units});
   }
-  // Big bottles and items under 375 mL always ship in separate boxes (RyanG Dec 15 2026).
   const boxes = [];
-  let slots = bottles;
-  while (slots > 12) { boxes.push({...BOXES[12], holds: 12, kind: 'bottles'}); slots -= 12; }
-  if (slots > 0) boxes.push({...bottleBox(slots), holds: slots, kind: 'bottles'});
-  let left = smallUnits;
-  while (left > 24) { boxes.push({...BIG_CAN_BOX, holds: 24, kind: 'small'}); left -= 24; }
-  if (left > 0) boxes.push({...(left <= 6 ? CAN_BOX : BIG_CAN_BOX), holds: left, kind: 'small'});
+  const fill = (list, cap, kind, pick) => {
+    let cur = null;
+    for (const it of list) {
+      for (let n = 0; n < it.quantity; n++) {
+        if (!cur || cur.holds + it.units > cap) { cur = {holds: 0, kind, items: []}; boxes.push(cur); }
+        cur.holds += it.units;
+        const row = cur.items.find((r) => r.key === it.key && r.title === it.title);
+        if (row) row.quantity += 1; else cur.items.push({key: it.key, title: it.title, quantity: 1});
+      }
+    }
+    for (const b of boxes) if (b.kind === kind) Object.assign(b, pick(b.holds), {holds: b.holds, kind, items: b.items});
+  };
+  fill(groups.bottles, 12, 'bottles', bottleBox);
+  fill(groups.small, 24, 'small', (n) => (n <= 6 ? CAN_BOX : BIG_CAN_BOX));
   const totalLb = productLb + boxes.reduce((s, b) => s + b.tare, 0);
   return {boxes, bottles, smallUnits, productLb, totalLb: Math.round(totalLb * 4) / 4, missing};
 }

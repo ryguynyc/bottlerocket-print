@@ -23,4 +23,9 @@ assert.equal(names(planBoxes([six, b(1)])), '1-bottle shipper+Small items box (6
 assert.equal(names(planBoxes([b(3), {title: 'Tangry', quantity: 2, weightLb: 0.75}])), '3-bottle shipper+Small items box (6)');
 assert.equal(names(planBoxes([{title: 'Voss Still 6-Pack', quantity: 1, weightLb: 21}])), '6-bottle shipper');
 assert.deepEqual(planBoxes([{title: 'X', quantity: 1, weightLb: 0}]).missing, ['X']);
+const mix = planBoxes([{key: 'a', title: 'Wine', quantity: 14, weightLb: 3.5}, {key: 'c', title: 'Tangry', quantity: 2, weightLb: 0.75}]);
+assert.equal(names(mix), '12-bottle shipper+2-bottle shipper+Small items box (6)');
+assert.deepEqual(mix.boxes.map((x) => x.items.map((r) => r.quantity)), [[12], [2], [2]]);
+const voss = planBoxes([{key: 'v', title: 'Voss Still 6-Pack', quantity: 3, weightLb: 21}]);
+assert.equal(names(voss), '12-bottle shipper+6-bottle shipper');
 console.log('packing tests passed');

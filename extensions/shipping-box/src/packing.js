@@ -3,15 +3,16 @@
 //   7-12 in the 12-bottle box; over 12 starts another box.
 // - Cans and small bottles (355 mL or less) with no big bottles: 11x11x14 can box, up to 12 units each.
 // - Mixed: a pack of small items fills 2 bottle slots, a single small item 1 slot.
-// Product weights are the full pack (set Dec 15 2026); a unit weighing 2 lb or more is a "big bottle".
-// Empty box weights = sheet's packed weight minus about 3 lb a bottle.
+// Product weights are the full pack; a unit weighing 2 lb or more is a "big bottle".
+// Dec 15 2026 (RyanG's packed-weight chart): every 375 mL-1 L bottle weighs 3.5 lb, and the empty box
+// weights below make full boxes land on the chart: 1 = 5 lb, 2 = 8, 3 = 12, 6 = 21 (chart 20), 12 = 42.
 
 export const BOXES = {
-  1: {name: '1-bottle shipper', size: '15 x 7 x 5', tare: 2},
-  2: {name: '2-bottle shipper', size: '15 x 11 x 5', tare: 2},
-  3: {name: '3-bottle shipper', size: '20 x 12 x 6', tare: 3},
-  6: {name: '6-bottle shipper', size: '20 x 12 x 9', tare: 2},
-  12: {name: '12-bottle shipper', size: '20 x 14 x 12', tare: 6},
+  1: {name: '1-bottle shipper', size: '15 x 7 x 5', tare: 1.5},
+  2: {name: '2-bottle shipper', size: '15 x 11 x 5', tare: 1},
+  3: {name: '3-bottle shipper', size: '20 x 12 x 6', tare: 1.5},
+  6: {name: '6-bottle shipper', size: '20 x 12 x 9', tare: 0},
+  12: {name: '12-bottle shipper', size: '20 x 14 x 12', tare: 0},
 };
 export const CAN_BOX = {name: 'Can box', size: '11 x 11 x 14', tare: 2};
 const CANS_PER_BOX = 12;

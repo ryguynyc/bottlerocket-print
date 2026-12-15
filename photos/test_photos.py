@@ -155,6 +155,21 @@ def test_label_abv():
     assert S.label_abv("non-alcoholic sparkling") is None
 
 
+def test_item_size():
+    z = S.item_size([("label photo", "WOODY'S 187 ML NON GMO"), ("maker page", "24 - 187ml bottles")], "Woody's Rose")
+    assert z["volume"] == "187 ml" and z["pack"] == 1, z
+    z = S.item_size([("label photo", "Serving Size 1T/15mL Amount 8.5 FL OZ / 251 ML GUAPO")], "El Guapo Orgeat Syrup")
+    assert z["volume"] == "8.5 fl oz", z
+    z = S.item_size([("maker page", "Typical values per 200ml Energy")], "Fever Tree Tonic")
+    assert z is None
+    z = S.item_size([("label photo", "12 FL OZ (355 ML)")], "Do'Mo Spicy Margarita 4-Pack")
+    assert z["value"] == "12 fl oz, 4-pack" and z["source"] == "label photo; title", z
+    z = S.item_size([("maker photo", "4 x 9.3 fl oz Bottles")], "Fentimans Ginger Beer")
+    assert z["pack"] == 4, z
+    assert S.item_size([("title", "")], "Juni") is None
+
+
+
 if __name__ == "__main__":
     for k, v in list(globals().items()):
         if k.startswith("test_"):

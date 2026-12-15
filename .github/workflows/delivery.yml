@@ -2,9 +2,9 @@ name: Delivery rates (Cloudflare Worker)
 on:
   push:
     branches: [main, claude/project-thread-j07vmh]
-    paths: ["delivery/**", ".github/workflows/delivery.yml"]
+    paths: ["delivery/**", "extensions/shipping-box/src/packing.js", ".github/workflows/delivery.yml"]
   pull_request:
-    paths: ["delivery/**"]
+    paths: ["delivery/**", "extensions/shipping-box/src/packing.js"]
   workflow_dispatch:
 jobs:
   test-and-deploy:

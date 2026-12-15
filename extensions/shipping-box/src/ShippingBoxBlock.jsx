@@ -9,7 +9,9 @@ export default async () => {
 
 const QUERY = `query O($id: ID!) { order(id: $id) {
   totalShippingPriceSet { shopMoney { amount currencyCode } }
-  shippingLines(first: 3) { nodes { title } }
+  shippingLines(first: 3) { nodes { title code } }
+  lineItems(first: 100) { nodes { id title currentQuantity requiresShipping
+    variant { inventoryItem { measurement { weight { value unit } } } } } }
   fulfillments(first: 20) { shippingLabel { id } }
   fulfillmentOrders(first: 20) { nodes { id status
     lineItems(first: 100) { nodes { id remainingQuantity lineItem { title requiresShipping
@@ -65,6 +67,13 @@ function Block() {
   const labels = data.fulfillments.filter((f) => f.shippingLabel).length;
   const charged = data.totalShippingPriceSet?.shopMoney;
   const method = data.shippingLines.nodes.map((n) => n.title).join(', ');
+  // Boxes charged at checkout (rate app code "br_ground_2box_v2026-12-15") vs how the order packs now.
+  const code = data.shippingLines.nodes.map((n) => n.code || '').find((c) => /^br_ground_\d+box/.test(c)) || '';
+  const paidBoxes = code ? Number(code.match(/^br_ground_(\d+)box/)[1]) : 0;
+  const priceTable = (code.match(/_v([\d-]+)$/) || [])[1] || '';
+  const nowBoxes = planBoxes(data.lineItems.nodes.filter((n) => n.requiresShipping && n.currentQuantity > 0).map((n) => ({
+    key: n.id, title: n.title, quantity: n.currentQuantity, weightLb: toPounds(n.variant?.inventoryItem?.measurement?.weight),
+  }))).boxes.length;
   const splittable = plans.length === 1 && (plans[0].plan.boxes.length > 1 || itemsOf(plans[0].fo).length > 1) ? plans[0] : null;
 
   const foItems = splittable ? itemsOf(splittable.fo) : [];
@@ -158,7 +167,10 @@ function Block() {
         )}
 
         <s-divider></s-divider>
-        <s-text>Customer paid {money(charged) || '$0.00'} for shipping{method ? ` (${method})` : ''}, priced as one box.</s-text>
+        <s-text>Customer paid {money(charged) || '$0.00'} for shipping{method ? ` (${method})` : ''}{paidBoxes ? `: ${paidBoxes} box${paidBoxes === 1 ? '' : 'es'} at checkout${priceTable ? ` (price table ${priceTable})` : ''}` : ', priced as one box'}.</s-text>
+        {paidBoxes > 0 && nowBoxes !== paidBoxes && (
+          <s-banner tone="warning">Order changed, repack: checkout charged for {paidBoxes} box{paidBoxes === 1 ? '' : 'es'}, but the order now packs into {nowBoxes}. Pack by the boxes above and check the shipping charge.</s-banner>
+        )}
         <s-text color="subdued">
           {labels ? `${labels} label${labels === 1 ? '' : 's'} bought so far. ` : ''}Each label's cost shows on its label page and in Orders &gt; Shipping labels (Shopify doesn't share label costs with apps).
         </s-text>

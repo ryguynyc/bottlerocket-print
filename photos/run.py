@@ -25,6 +25,9 @@ import compose as C
 import sources as S
 
 ROLES = ("bottle photo", "front label", "back label")
+# RyanG Dec 14 2026: no generated nutrition panels (not complete or accurate enough). Real back-label photos stay.
+MAKE_PANELS = False
+
 SLOTS = (("bottle", "bottle photo"), ("front", "front label"), ("back", "back label"), ("panel", "nutrition panel"), ("map", "origin map"))
 BADGES = re.compile(r"\bgold\b|\bsilver\b|\bbronze\b|\bawards?\b|\bmedal|\bwinner\b|best of|\bcompetition\b", re.I)
 NUTRITION_SHOWN = re.compile(r"nutrition facts|nutrition information|calories|kcal|energy|serving size|per 100", re.I)
@@ -193,7 +196,7 @@ def process(p):
                 pass
     # ── Slot 4: nutrition panel from the maker's page, checked word for word; skipped when the back photo already shows it ──
     panel_slot = None
-    if back and NUTRITION_SHOWN.search(back.get("text", "")):
+    if not MAKE_PANELS or (back and NUTRITION_SHOWN.search(back.get("text", ""))):
         pass
     elif maker and maker.get("text"):
         try:
@@ -274,6 +277,9 @@ def process(p):
         review["slots"][key] = slot
     if remove_back and "back" not in review["slots"] and ("panel" in review["slots"] or any(c.get("skip") and not "/files/std-" in c["url"] for c in backs)):
         review["remove"] = ["back"]  # approve takes the made-up / misplaced back label off
+    if not MAKE_PANELS and any(role(m["alt"]) == "nutrition panel" for m in p.get("media", [])):
+        review.setdefault("remove", []).append("panel")  # approve takes the old generated panel off
+        flags.append("generated nutrition panel will be removed on approve")
     S.set_review(p["id"], review)  # also when nothing was found, so the review screen shows why
     return review
 
@@ -346,7 +352,7 @@ def sizes_only(p):
 
 def full_set(review):
     s = set((review or {}).get("slots", {}))
-    return {"bottle", "front", "map"} <= s and bool({"back", "panel"} & s)
+    return {"bottle", "front", "map"} <= s and (MAKE_PANELS is False or bool({"back", "panel"} & s))
 
 
 def approve(p):
@@ -488,6 +494,8 @@ def audit(p, ocr=False):
     for r in set(roles):
         if r and roles.count(r) > 1:
             out.append(f"{roles.count(r)} photos labelled {r}")
+    if not MAKE_PANELS and "nutrition panel" in roles:
+        out.append("has a generated nutrition panel (no longer used)")
     if "" in roles:
         out.append(f"{roles.count('')} photo(s) without a slot label in the alt text")
     for m, r in zip(ms, roles):

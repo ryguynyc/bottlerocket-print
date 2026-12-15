@@ -472,13 +472,13 @@ function Extension() {
                 {photoJob.status === 'making' && (
                   <s-stack direction="inline" gap="small" alignItems="center">
                     <s-spinner accessibilityLabel="Making photos"></s-spinner>
-                    <s-text color="subdued">Making the standard photos from the maker's page: bottle on white, front label, back label or nutrition panel, origin map. About 1 to 2 minutes; they'll show here. You can check the text meanwhile.</s-text>
+                    <s-text color="subdued">Making the standard photos from the maker's page: bottle on white, front label, back label (real photo only), origin map. About 1 to 2 minutes; they'll show here. You can check the text meanwhile.</s-text>
                   </s-stack>
                 )}
                 {photoJob.status === 'ready' && (
                   <s-stack direction="block" gap="small">
                     <s-grid gridTemplateColumns="repeat(5, 1fr)" gap="small">
-                      {['bottle', 'front', 'back', 'panel', 'map'].map((k) => (
+                      {['bottle', 'front', 'back', 'map'].map((k) => (
                         <s-stack key={k} direction="block" gap="small-100">
                           {photoJob.review.slots[k] ? <s-image src={photoJob.review.slots[k].url} alt={SLOT_LABEL[k]} aspectRatio="1" objectFit="contain" borderRadius="base"></s-image> : null}
                           <s-text color="subdued">{photoJob.review.slots[k] ? SLOT_LABEL[k] : `No ${SLOT_LABEL[k].toLowerCase()}`}</s-text>

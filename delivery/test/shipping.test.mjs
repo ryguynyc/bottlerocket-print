@@ -19,10 +19,11 @@ test("regions", () => {
   assert.equal(regionFor(dest("HI", "96813")), null);
 });
 
-test("worked example: Dallas, 3 wine + Fever-Tree 4-pack + 2 Saicho = 2 boxes, $50", () => {
+test("worked example: Dallas, 3 wine + Fever-Tree 4-pack + 2 Saicho = 2 boxes, $52", () => {
   const [r] = shippingRates({ destination: dest("TX", "75201"), items: [wine(3), ft4(1), saicho(2)] });
   assert.equal(r.service_name, "UPS Ground, 2 boxes");
-  assert.equal(r.total_price, "5000");
+  assert.equal(r.total_price, "5200");
+  assert.match(r.metafields[0].value, /^3-bottle shipper: 3x Society Neue Brut \| Small items box \(6\): 1x Fever-Tree/);
   assert.equal(r.description, "Box 1: 3-bottle shipper; Box 2: Small items box (6)");
 });
 

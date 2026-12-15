@@ -5,12 +5,13 @@
 // Small-item boxes are priced by size: UPS bills them by dimensions (about 13 lb and 32 lb).
 import { planBoxes } from "../../extensions/shipping-box/src/packing.js";
 
-// cents, per box
-export const PRICES = {
-  northeast: { b1: 1200, b2: 1400, b3: 1600, b6: 2200, b12: 3400, s6: 1600, s24: 2600 },
-  middle: { b1: 1500, b2: 1900, b3: 2400, b6: 3600, b12: 5800, s6: 2600, s24: 4200 },
-  west: { b1: 1700, b2: 2100, b3: 2600, b6: 4100, b12: 6500, s6: 2800, s24: 5000 },
-};
+import TABLE from "./prices.json" with { type: "json" };
+
+// cents, per box (from src/prices.json, kept current by the weekly price check)
+export const PRICE_VERSION = TABLE.version;
+export const PRICES = Object.fromEntries(
+  Object.entries(TABLE.prices).map(([r, t]) => [r, Object.fromEntries(Object.entries(t).map(([k, d]) => [k, Math.round(d * 100)]))]),
+);
 
 const NORTHEAST = new Set(["ME", "NH", "VT", "MA", "RI", "CT", "NY", "NJ", "PA", "DE", "MD", "DC", "VA", "WV", "NC"]);
 const WEST = new Set(["CA", "OR", "WA", "NV", "AZ", "UT", "ID", "MT", "WY", "NM"]);
@@ -45,6 +46,11 @@ export function itemsFromRate(items = []) {
     }));
 }
 
+// "3-bottle shipper: 3x Society Neue Brut | Small items box (6): 1x Fever-Tree 4-Pack, 2x Saicho"
+export function planText(plan) {
+  return plan.boxes.map((b) => `${b.name}: ${b.items.map((i) => `${i.quantity}x ${i.title.replace(/ - .*$/, "")}`).join(", ")}`).join(" | ");
+}
+
 export function shippingRates(rate, prices = PRICES) {
   const region = regionFor(rate.destination);
   if (!region) return [];
@@ -61,5 +67,13 @@ export function shippingRates(rate, prices = PRICES) {
     total_price: String(total),
     description: plan.boxes.map((b, i) => `Box ${i + 1}: ${b.name}`).join("; "),
     currency: "USD",
+    // The plan as charged, so the order card can show it and flag edits (Shopify passes rate
+    // metafields through; namespace per the CarrierService docs).
+    metafields: [
+      { namespace: "carrier_service_metadata", key: "box_plan", type: "single_line_text_field",
+        value: planText(plan).slice(0, 250) },
+      { namespace: "carrier_service_metadata", key: "price_table", type: "single_line_text_field",
+        value: `${PRICE_VERSION} ${region}` },
+    ],
   }];
 }

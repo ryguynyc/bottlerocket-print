@@ -42,7 +42,7 @@ test("small items: 7 cans -> 24 box, 25 -> two boxes", () => {
 });
 
 test("flag off: outside Manhattan returns nothing (live UPS rates do it)", async () => {
-  const out = await handleRateRequest({ rate: { destination: dest("TX", "75201"), items: [wine(1)] } }, async () => null);
+  const out = await handleRateRequest({ rate: { destination: dest("TX", "75201"), items: [wine(1)] } }, async () => null, { ...CONFIG, perBoxShipping: false });
   assert.deepEqual(out.rates, []);
 });
 

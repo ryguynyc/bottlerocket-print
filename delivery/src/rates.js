@@ -1,3 +1,4 @@
+import { shippingRates } from "./shipping.js";
 // Bottlerocket Dry Manhattan delivery rates.
 // Pure logic: no network here except the injected geocode() function.
 //
@@ -11,6 +12,10 @@
 // after the 6 PM cutoff); with no date Shopify printed "Ships next business day".
 
 export const CONFIG = {
+  // Per-box UPS Ground prices for addresses outside the delivery zones (src/shipping.js).
+  // Off until RyanG approves the switch; turning it on also means turning off Shopify Shipping's
+  // live UPS/FedEx rates in Markets > United States, or checkout shows both.
+  perBoxShipping: false,
   zone1Price: 1500, // cents
   zone1FreeFrom: 10000, // cents of cart subtotal
   zone2PerCase: 1500, // cents
@@ -204,11 +209,12 @@ export function ratesFor(zone, items, cfg = CONFIG, now = new Date()) {
   return [];
 }
 
-export async function handleRateRequest(body, geocode) {
+export async function handleRateRequest(body, geocode, cfg = CONFIG) {
   const rate = body && body.rate;
   if (!rate) return { rates: [] };
   const country = String(rate.destination?.country || "US").toUpperCase();
   if (country !== "US") return { rates: [] };
   const { zone } = await zoneForDestination(rate.destination, geocode);
+  if (zone === 0 && cfg.perBoxShipping) return { rates: shippingRates(rate) };
   return { rates: ratesFor(zone, rate.items) };
 }

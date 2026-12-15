@@ -63,17 +63,11 @@ export function shippingRates(rate, prices = PRICES) {
   const n = plan.boxes.length;
   return [{
     service_name: `UPS Ground, ${n} ${n === 1 ? "box" : "boxes"}`,
-    service_code: `br_ground_${n}box`,
+    // The code is stored on the order's shipping line: box count + price table version, so the
+    // order card can check the order still packs into what was charged.
+    service_code: `br_ground_${n}box_v${PRICE_VERSION}`,
     total_price: String(total),
     description: plan.boxes.map((b, i) => `Box ${i + 1}: ${b.name}`).join("; "),
     currency: "USD",
-    // The plan as charged, so the order card can show it and flag edits (Shopify passes rate
-    // metafields through; namespace per the CarrierService docs).
-    metafields: [
-      { namespace: "carrier_service_metadata", key: "box_plan", type: "single_line_text_field",
-        value: planText(plan).slice(0, 250) },
-      { namespace: "carrier_service_metadata", key: "price_table", type: "single_line_text_field",
-        value: `${PRICE_VERSION} ${region}` },
-    ],
   }];
 }

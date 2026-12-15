@@ -49,10 +49,9 @@ test("zone 2 per case", () => {
   assert.equal(ratesFor(2, items(30, 9999))[0].total_price, "4500");
 });
 
-test("outside delivery zones gets Standard + Express only", () => {
-  const r = ratesFor(0, items(3, 2000));
-  assert.deepEqual(r.map((x) => [x.service_code, x.total_price]), [["br_standard", "800"], ["br_express", "1500"]]);
-  assert.equal(ratesFor(0, items(4, 2000))[0].total_price, "0"); // $80 >= $70
+test("outside delivery zones: no app rates (Shopify Shipping quotes UPS)", () => {
+  assert.deepEqual(ratesFor(0, items(3, 2000)), []);
+  assert.deepEqual(ratesFor(0, items(40, 9000)), []);
 });
 
 test("delivery zones get same-day delivery only", () => {
@@ -77,7 +76,7 @@ test("full request: avenue address uses geocoder, bad geocode falls back to ZIP"
   r = await handleRateRequest(body("781 5th Ave", "10022"), async () => ({ lng: 0, lat: 0, borough: "Manhattan", housenumber: "99" }));
   assert.equal(r.rates[0].service_code, "br_delivery_below_59"); // house number mismatch -> ZIP
   r = await handleRateRequest(body("10 Main St", "11201"), geo);
-  assert.deepEqual(r.rates.map((x) => x.service_code), ["br_standard", "br_express"]);
+  assert.deepEqual(r.rates, []);
   r = await handleRateRequest({ rate: { destination: { country: "CA", postal_code: "K1A0B1" }, items: items(1, 1000) } }, geo);
   assert.deepEqual(r.rates, []);
 });

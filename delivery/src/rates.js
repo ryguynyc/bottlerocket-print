@@ -146,16 +146,8 @@ export function cartTotals(items) {
 
 const HOURS = "Mon-Sat 1-8 PM, Sun 12-7 PM.";
 
-// Regular US ground shipping for addresses outside the delivery zones.
-// Mirrors the store's former manual rates (Dec 9 2026): Standard $8, free from $70; Express $15.
-export const SHIPPING = {
-  standardPrice: 800,
-  standardFreeFrom: 7000,
-  expressPrice: 1500,
-  standardDays: [5, 7], // business days
-  expressDays: [3, 4],
-};
-
+// Shipping outside the delivery zones is quoted by Shopify Shipping's live UPS rates (Dec 15 2026, RyanG:
+// no free shipping; shipping ties into Shopify Shipping). This app only serves Manhattan delivery.
 // Dates in New York time, formatted the way Shopify's carrier API expects.
 function nyToday(now = new Date()) {
   const p = Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(now).map((x) => [x.type, x.value]));
@@ -209,31 +201,7 @@ export function ratesFor(zone, items, cfg = CONFIG, now = new Date()) {
       ...deliveryDates(today, now),
     }];
   }
-  return shippingRates(subtotal, today);
-}
-
-export function shippingRates(subtotal, today = nyToday()) {
-  const s = SHIPPING;
-  return [
-    {
-      service_name: "Standard",
-      service_code: "br_standard",
-      total_price: String(subtotal >= s.standardFreeFrom ? 0 : s.standardPrice),
-      description: "Free on orders of $70+.",
-      currency: "USD",
-      min_delivery_date: fmt(addDays(today, s.standardDays[0], true)),
-      max_delivery_date: fmt(addDays(today, s.standardDays[1], true)),
-    },
-    {
-      service_name: "Express",
-      service_code: "br_express",
-      total_price: String(s.expressPrice),
-      description: "",
-      currency: "USD",
-      min_delivery_date: fmt(addDays(today, s.expressDays[0], true)),
-      max_delivery_date: fmt(addDays(today, s.expressDays[1], true)),
-    },
-  ];
+  return [];
 }
 
 export async function handleRateRequest(body, geocode) {

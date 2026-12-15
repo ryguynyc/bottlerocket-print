@@ -43,11 +43,11 @@ function Block() {
     <s-admin-block heading="Shipping box" collapsedSummary={summary}>
       <s-stack direction="block" gap="small">
         {plan.boxes.map((b, i) => (
-          <s-text key={i} type="strong">{b.name} ({b.size} in)</s-text>
+          <s-text key={i} type="strong">{plan.boxes.length > 1 ? `Box ${i + 1}: ` : ''}{b.name} ({b.size} in), {b.holds} {b.kind === 'bottles' ? (b.holds === 1 ? 'bottle' : 'bottles') : 'cans or small bottles'}</s-text>
         ))}
         <s-text>Estimated weight with box{plan.boxes.length > 1 ? 'es' : ''}: about {plan.totalLb} lb</s-text>
         <s-text color="subdued">
-          {plan.bottles} bottle{plan.bottles === 1 ? '' : 's'}{plan.smallUnits ? `, ${plan.smallUnits} cans or small bottles` : ''}. Pick this package when you buy the label.
+          {plan.bottles} bottle{plan.bottles === 1 ? '' : 's'}{plan.smallUnits ? `, ${plan.smallUnits} cans or small bottles` : ''}. {plan.boxes.length > 1 ? 'Buy one label per box: on Create shipping label, lower the quantities to just that box\'s items, pick its package, buy, then create the next label for the rest.' : 'Pick this package when you buy the label.'}
         </s-text>
         {plan.missing.length > 0 && <s-banner tone="warning">No weight set for: {plan.missing.join(', ')}</s-banner>}
       </s-stack>

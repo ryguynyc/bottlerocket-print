@@ -419,14 +419,16 @@ def main():
         queued = S.products("tag:photos-queue")
         fresh = [p for p in S.products(f"created_at:>'{since}' AND created_at:<'{until}'") if "photo-review" not in p["tags"] and "photo_backup" not in p["mf"] and p["id"] not in {q["id"] for q in queued}]
         items = (queued + fresh)[:10]
-    elif mode == "approve-full":
-        # RyanG's go-ahead (Dec 14): approve every waiting review that has the full set (bottle, front, back/panel, map).
+    elif mode in ("approve-full", "approve-all"):
+        # RyanG's go-ahead (Dec 14): approve every waiting review that has the full set (bottle, front, map).
+        # approve-all (RyanG Dec 15): every waiting review with any new photo; slots not in the review stay as they are.
         items = [p for p in S.products("status:active AND tag:photo-review", all_pages=True)
-                 if full_set(json.loads(p["mf"].get("photo_review") or "null"))]
+                 if (json.loads(p["mf"].get("photo_review") or "null") or {}).get("slots")
+                 and (mode == "approve-all" or full_set(json.loads(p["mf"].get("photo_review") or "null")))]
         only = {h.strip() for a in sys.argv[2:] for h in a.replace(",", " ").split() if h.strip()}
         if only:
             items = [p for p in items if p["handle"] in only]
-        print(f"::notice title=approve-full::{len(items)} products with a full set")
+        print(f"::notice title={mode}::{len(items)} products to approve")
     elif mode == "sizes":
         i, n = (int(x) for x in (sys.argv[2] if len(sys.argv) > 2 else "0/1").split("/"))
         todo = sorted(S.products("status:active", all_pages=True), key=lambda p: p["handle"])
@@ -467,7 +469,7 @@ def main():
         try:
             if "photos-queue" in p["tags"]:
                 S.set_tag(p["id"], "photos-queue", False)  # first, so the schedule doesn't start the same product again
-            r = maps_only(p) if mode == "maps" else sizes_only(p) if mode == "sizes" else approve(p) if mode == "approve-full" else process(p)
+            r = maps_only(p) if mode == "maps" else sizes_only(p) if mode == "sizes" else approve(p) if mode in ("approve-full", "approve-all") else process(p)
             got = ", ".join(r["slots"].keys()) or "nothing"
             line = f"{p['title']}: {got}" + (f" | {'; '.join(r['flags'])}" if r["flags"] else "")
             print(f"::notice title={p['handle']}::{line[:900]}")

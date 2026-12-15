@@ -1,0 +1,35 @@
+{
+  "version": "2026-12-15",
+  "note": "UPS Ground per box, whole dollars. Each = Shopify Shipping's UPS Ground quote to the priciest probe address in the region + 5% cushion, rounded up. The weekly price check (scripts/price-check.mjs) raises any price that falls below that; decreases are only suggested.",
+  "cushion": 0.05,
+  "prices": {
+    "northeast": { "b1": 12, "b2": 14, "b3": 16, "b6": 22, "b12": 35, "s6": 17, "s24": 27 },
+    "middle": { "b1": 16, "b2": 20, "b3": 25, "b6": 38, "b12": 61, "s6": 27, "s24": 45 },
+    "west": { "b1": 17, "b2": 22, "b3": 28, "b6": 43, "b12": 69, "s6": 29, "s24": 53 }
+  },
+  "probes": {
+    "billedLb": { "b1": 5, "b2": 8.5, "b3": 12, "b6": 22.5, "b12": 43.5, "s6": 13, "s24": 32 },
+    "boxes": {
+      "b1": [15, 7, 5], "b2": [15, 11, 5], "b3": [20, 12, 6], "b6": [20, 12, 9], "b12": [20, 14, 12], "s6": [14, 11, 11], "s24": [22, 18, 11]
+    },
+    "addresses": {
+      "northeast": [
+        { "address1": "61 Main St", "city": "Bangor", "provinceCode": "ME", "zip": "04401" },
+        { "address1": "100 N Tryon St", "city": "Charlotte", "provinceCode": "NC", "zip": "28202" },
+        { "address1": "7 W Pond Dr", "city": "Water Mill", "provinceCode": "NY", "zip": "11976" }
+      ],
+      "middle": [
+        { "address1": "1437 Bannock St", "city": "Denver", "provinceCode": "CO", "zip": "80202" },
+        { "address1": "1500 Marilla St", "city": "Dallas", "provinceCode": "TX", "zip": "75201" },
+        { "address1": "3500 Pan American Dr", "city": "Miami", "provinceCode": "FL", "zip": "33133" },
+        { "address1": "350 S 5th St", "city": "Minneapolis", "provinceCode": "MN", "zip": "55415" },
+        { "address1": "121 N LaSalle St", "city": "Chicago", "provinceCode": "IL", "zip": "60602" }
+      ],
+      "west": [
+        { "address1": "200 N Spring St", "city": "Los Angeles", "provinceCode": "CA", "zip": "90012" },
+        { "address1": "400 Pine St", "city": "Seattle", "provinceCode": "WA", "zip": "98101" },
+        { "address1": "300 N Kansas St", "city": "El Paso", "provinceCode": "TX", "zip": "79901" }
+      ]
+    }
+  }
+}

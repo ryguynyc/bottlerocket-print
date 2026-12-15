@@ -1,0 +1,43 @@
+name: Weekly shipping price check
+# Every Monday 8 AM New York time: compares the per-box prices in delivery/src/prices.json with
+# Shopify's own UPS Ground quotes, raises any that fell short (then redeploys the rate app), and
+# opens a GitHub issue with the report so the store owner gets an email. Decreases are only suggested.
+on:
+  schedule:
+    - cron: "0 13 * * 1"
+  workflow_dispatch:
+permissions:
+  contents: write
+  issues: write
+  actions: write
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: delivery } }
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: main }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - id: check
+        env:
+          SHOP: ethc-tyw77f-bp.myshopify.com
+          CLIENT_ID: 880568b87da2bef745603ad19896d3ad
+          CLIENT_SECRET: ${{ secrets.SHOPIFY_CLIENT_SECRET }}
+        run: node scripts/price-check.mjs
+      - name: Save raised prices and redeploy the rate app
+        if: steps.check.outputs.raised == 'true'
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          npm test
+          git config user.name "price-check bot"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add src/prices.json
+          git commit -m "Weekly price check: raise shipping prices"
+          git push origin HEAD:main
+          gh api -X POST repos/${{ github.repository }}/actions/workflows/delivery.yml/dispatches -f ref=main
+      - name: Email the report (GitHub issue)
+        if: steps.check.outputs.notify == 'true'
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          gh api repos/${{ github.repository }}/issues -f title="Shipping price check $(date +%F)" -F body=@report.md

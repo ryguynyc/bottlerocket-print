@@ -1,6 +1,6 @@
 {
   "version": "2026-12-15",
-  "note": "UPS Ground per box, whole dollars. Each = Shopify Shipping's UPS Ground quote to the priciest probe address in the region + 5% cushion, rounded up. The weekly price check (scripts/price-check.mjs) raises any price that falls below that; decreases are only suggested.",
+  "note": "UPS Ground per box, whole dollars. Each = Shopify Shipping's UPS Ground quote to the priciest probe address in the region + 5% cushion, rounded up. The daily price check (scripts/price-check.mjs) moves each price up or down to match.",
   "cushion": 0.05,
   "prices": {
     "northeast": { "b1": 12, "b2": 14, "b3": 16, "b6": 22, "b12": 35, "s6": 17, "s24": 27 },
@@ -8,6 +8,7 @@
     "west": { "b1": 17, "b2": 22, "b3": 28, "b6": 43, "b12": 69, "s6": 29, "s24": 53 }
   },
   "probes": {
+    "variantId": "gid://shopify/ProductVariant/68892752675120",
     "billedLb": { "b1": 5, "b2": 8.5, "b3": 12, "b6": 22.5, "b12": 43.5, "s6": 13, "s24": 32 },
     "boxes": {
       "b1": [15, 7, 5], "b2": [15, 11, 5], "b3": [20, 12, 6], "b6": [20, 12, 9], "b12": [20, 14, 12], "s6": [14, 11, 11], "s24": [22, 18, 11]

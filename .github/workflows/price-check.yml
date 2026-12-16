@@ -1,11 +1,11 @@
-name: Weekly shipping price check
-# Every Monday 8 AM New York time: compares the per-box prices in delivery/src/prices.json with
+name: Daily shipping price check
+# Every morning 6 AM New York time (7 AM in summer): compares the per-box prices in delivery/src/prices.json with
 # Shopify's own UPS Ground quotes, moves each price up or down to match (then redeploys the rate
 # app), and opens a GitHub issue with the report so the store owner gets an email.
 # Manual runs can pass apply=false to only report (nothing saved, no issue).
 on:
   schedule:
-    - cron: "0 13 * * 1"
+    - cron: "0 11 * * *"
   workflow_dispatch:
     inputs:
       apply:
@@ -38,7 +38,7 @@ jobs:
           git config user.name "price-check bot"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git add src/prices.json
-          git commit -m "Weekly price check: update shipping prices"
+          git commit -m "Daily price check: update shipping prices"
           git push origin HEAD:main
           gh api -X POST repos/${{ github.repository }}/actions/workflows/delivery.yml/dispatches -f ref=main
       - name: Email the report (GitHub issue)

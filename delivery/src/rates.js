@@ -15,7 +15,7 @@ export const CONFIG = {
   // Per-box UPS Ground prices for addresses outside the delivery zones (src/shipping.js).
   // Off until RyanG approves the switch; turning it on also means turning off Shopify Shipping's
   // live UPS/FedEx rates in Markets > United States, or checkout shows both.
-  perBoxShipping: false,
+  perBoxShipping: true,
   zone1Price: 1500, // cents
   zone1FreeFrom: 10000, // cents of cart subtotal
   zone2PerCase: 1500, // cents

@@ -41,6 +41,7 @@ async function admin(query, variables) {
   return json.data;
 }
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const money = (m) => (m ? `$${Number(m.amount).toFixed(2)}` : '');
 
 function Block() {
   const orderId = shopify.data.selected?.[0]?.id;

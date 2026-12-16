@@ -498,7 +498,7 @@ function Extension() {
             {fields.map((f) => (
               <s-box key={f.id} padding="small" border="base" borderRadius="base">
                 <s-stack direction="block" gap="small-200">
-                  <s-checkbox label={f.label + (f.current ? ' (replaces current)' : '')} checked={f.checked} onChange={(e) => toggle(f.id, e.currentTarget.checked)}></s-checkbox>
+                  {f.locked ? <s-text type="strong">✓ {f.label}</s-text> : <s-checkbox label={f.label + (f.current ? ' (replaces current)' : '')} checked={f.checked} onChange={(e) => toggle(f.id, e.currentTarget.checked)}></s-checkbox>}
                   {f.kind === 'description' || f.type === 'multi_line_text_field'
                     ? <s-text-area label="New" labelAccessibilityVisibility="exclusive" rows={f.kind === 'description' ? 6 : 3} value={f.value} onInput={(e) => setValue(f.id, e.currentTarget.value)}></s-text-area>
                     : (f.kind === 'metafield' && (!f.type.startsWith('list') || f.ask))

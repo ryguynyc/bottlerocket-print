@@ -30,21 +30,16 @@ async function quotes(addr) {
 }
 const REF = { 2: ["11201", "Brooklyn", "NY"], 3: ["02201", "Boston", "MA"], 4: ["28202", "Charlotte", "NC"],
   5: ["30303", "Atlanta", "GA"], 6: ["33133", "Miami", "FL"], 7: ["80202", "Denver", "CO"], 8: ["90012", "Los Angeles", "CA"] };
-// Zone = the reference town whose price this one reaches (surcharges only ever add, so round down).
-const ref = { ground: {}, air: {} };
-for (const [zone, [zip, city, provinceCode]] of Object.entries(REF)) {
-  const q = await quotes({ zip, city, provinceCode }); ref.ground[zone] = q.ground; ref.air[zone] = q.air;
+// Raw quotes per ZIP prefix; zones are assigned from these offline (scripts/zone-assign.mjs),
+// because rural towns carry UPS delivery-area surcharges on top of the zone price.
+const raw = {};
+const entries = Object.entries(samples);
+let next = 0;
+async function worker() {
+  while (next < entries.length) {
+    const [zip3, [zip, city, provinceCode]] = entries[next++];
+    raw[zip3] = await quotes({ zip, city, provinceCode });
+  }
 }
-console.error("Reference prices:", JSON.stringify(ref));
-const zoneOf = (r, p) => { for (const [z, v] of Object.entries(r).filter(([, v]) => v != null).sort((a, b) => b[1] - a[1])) if (p >= v - 0.005) return +z; return 2; };
-const zones = {}, airZones = {}, odd = [], none = [];
-for (const [zip3, [zip, city, provinceCode]] of Object.entries(samples)) {
-  const q = await quotes({ zip, city, provinceCode });
-  if (q.ground == null) { none.push(`${zip3} ${city} ${provinceCode}`); continue; }
-  zones[zip3] = zoneOf(ref.ground, q.ground);
-  if (q.air != null) airZones[zip3] = zoneOf(ref.air, q.air);
-  if (!Object.values(ref.ground).some((v) => Math.abs(v - q.ground) < 0.01)) odd.push(`${zip3} ${city} ${provinceCode} ground $${q.ground} -> zone ${zones[zip3]}`);
-}
-console.error(`Mapped ${Object.keys(zones).length}; no quote ${none.length}: ${none.join(", ")}`);
-console.error(`Ground price not exactly a zone price (surcharge?) ${odd.length}:\n${odd.join("\n")}`);
-console.log("ZONES_JSON " + JSON.stringify({ origin: "10011", probeLb: 22.5, reference: ref, ground: zones, air: airZones }));
+await Promise.all([worker(), worker(), worker(), worker()]);
+console.log("RAW_JSON " + JSON.stringify(raw));

@@ -12,7 +12,8 @@ export default async () => {
 // splits the order into one shipment per box and buys a UPS Ground label for each (Shopify Shipping),
 // then shows the labels to print. Box changes are tucked behind "Change boxes".
 
-const QUERY = `query O($id: ID!) { order(id: $id) {
+const QUERY = `query O($id: ID!) { shop { metafield(namespace: "$app", key: "price_check") { jsonValue } }
+  order(id: $id) {
   totalShippingPriceSet { shopMoney { amount currencyCode } }
   shippingLines(first: 3) { nodes { title code } }
   lineItems(first: 100) { nodes { id title currentQuantity requiresShipping
@@ -41,6 +42,20 @@ async function admin(query, variables) {
   return json.data;
 }
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+// "Rates checked today 6:00 AM: all 77 UPS prices OK" from the daily price check's shop metafield.
+function rateStatus(rc, now = new Date()) {
+  if (!rc?.checkedAt) return {tone: 'warning', text: 'Shipping rates have not been checked yet.'};
+  const at = new Date(rc.checkedAt);
+  const tz = {timeZone: 'America/New_York'};
+  const day = (d) => d.toLocaleDateString('en-US', tz);
+  const when = day(at) === day(now) ? 'today' : `on ${at.toLocaleDateString('en-US', {...tz, month: 'short', day: 'numeric'})}`;
+  const time = at.toLocaleTimeString('en-US', {...tz, hour: 'numeric', minute: '2-digit'});
+  const stale = now - at > 36 * 3600e3;
+  const changes = (rc.raised || 0) + (rc.lowered || 0);
+  if (rc.quotes < rc.expected) return {tone: 'warning', text: `Rates checked ${when} ${time}, but UPS answered only ${rc.quotes} of ${rc.expected} price checks.`};
+  return {tone: stale ? 'warning' : 'success',
+    text: `Rates checked ${when} ${time}: ${changes ? `${changes} box price${changes === 1 ? '' : 's'} updated to match UPS` : 'all box prices match UPS'}.`};
+}
 const money = (m) => (m ? `$${Number(m.amount).toFixed(2)}` : '');
 
 function Block() {
@@ -51,7 +66,7 @@ function Block() {
   const [draft, setDraft] = useState(null); // [{type, qty: {foLineItemId: n}}] when boxes were changed
   const [progress, setProgress] = useState('');
   const [printed, setPrinted] = useState([]); // [{box, url}]
-  const load = () => admin(QUERY, {id: orderId}).then((d) => setData(d.order)).catch((e) => setErr(String(e.message || e)));
+  const load = () => admin(QUERY, {id: orderId}).then((d) => setData({...d.order, rateCheck: d.shop?.metafield?.jsonValue || null})).catch((e) => setErr(String(e.message || e)));
   useEffect(() => { load(); }, []);
 
   if (!data && !err) return <s-admin-block heading="Shipping box"><s-spinner accessibilityLabel="Loading"></s-spinner></s-admin-block>;
@@ -213,6 +228,7 @@ function Block() {
         )}
 
         <s-divider></s-divider>
+        {(() => { const st = rateStatus(data.rateCheck); return <s-badge tone={st.tone}>{st.text}</s-badge>; })()}
         <s-text color="subdued">Customer paid {money(charged) || '$0.00'} for shipping{method ? ` (${method})` : ''}. Label costs are in Orders &gt; Shipping labels.</s-text>
       </s-stack>
     </s-admin-block>

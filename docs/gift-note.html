@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="robots" content="noindex"><title>Gift note</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;600;800&display=swap" rel="stylesheet">
+<style id="page">@page{size:6in 4in;margin:0}</style>
+<style>
+  /* Gift note card (Bottlerocket Print, Order > Print > Gift note). Data comes in the URL hash only. */
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0;background:#fff;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  body{font-family:Heebo,Helvetica,Arial,sans-serif;color:#222}
+  .sheet{width:6in;height:4in;display:flex;align-items:center;justify-content:center}
+  body.letter .sheet{width:8.5in;height:11in;align-items:flex-start;padding-top:1in;flex-direction:column}
+  .card{position:relative;width:6in;height:4in;padding:.32in .42in .28in;display:flex;flex-direction:column;overflow:hidden;background:#fff}
+  body.letter .card{margin:0 auto;outline:1px dashed #999;outline-offset:0}
+  .card:before{content:"";position:absolute;left:0;right:0;top:0;height:.09in;background:#560E78}
+  .card:after{content:"";position:absolute;left:0;right:0;top:.09in;height:.04in;background:#8CD100}
+  .logo{display:block;height:.38in;width:auto;margin:.04in auto .14in}
+  .to,.from{font:600 13pt/1.2 Heebo,sans-serif;color:#560E78}
+  .to span,.from span{font-weight:400;color:#666;font-size:10pt;text-transform:uppercase;letter-spacing:.06em;margin-right:6px}
+  .msg{flex:1;display:flex;align-items:center;justify-content:center;text-align:center;padding:.08in .1in;font:400 var(--fs,17pt)/1.35 Heebo,sans-serif;white-space:pre-wrap;overflow-wrap:anywhere}
+  .from{text-align:right}
+  .meta{display:none}
+  body.letter .meta{display:block;width:6in;margin:.12in auto 0;font:400 9pt Heebo,sans-serif;color:#777}
+  .empty{padding:1in;font:400 14pt Heebo,sans-serif;color:#777}
+</style></head>
+<body>
+<div class="sheet"><div class="card" id="card">
+  <img class="logo" src="https://cdn.shopify.com/s/files/1/1011/8502/8400/files/bottlerocket-dry-logo-purple-2026.jpg?v=1797270562" alt="Bottlerocket Dry">
+  <div class="to" id="to"></div>
+  <div class="msg" id="msg"></div>
+  <div class="from" id="from"></div>
+</div><div class="meta" id="meta"></div></div>
+<script>
+(function () {
+  function decode(s) {
+    s = s.replace(/-/g, '+').replace(/_/g, '/');
+    while (s.length % 4) s += '=';
+    var bin = atob(s), bytes = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return JSON.parse(new TextDecoder().decode(bytes));
+  }
+  var d;
+  try { d = decode(location.hash.slice(1)); } catch (e) { d = null; }
+  if (!d) { document.body.innerHTML = '<p class="empty">No gift note to print. Open this from an order: Print > Gift note.</p>'; return; }
+  function line(id, label, val) {
+    var el = document.getElementById(id);
+    if (!val) { el.style.visibility = 'hidden'; el.textContent = '.'; return; }
+    var s = document.createElement('span'); s.textContent = label; el.appendChild(s); el.appendChild(document.createTextNode(val));
+  }
+  line('to', 'To', d.t); line('from', 'From', d.f);
+  var m = d.m || '';
+  document.getElementById('msg').textContent = m;
+  var len = m.length, fs = len > 400 ? 11 : len > 250 ? 12.5 : len > 140 ? 14.5 : len > 60 ? 17 : 21;
+  document.getElementById('card').style.setProperty('--fs', fs + 'pt');
+  if (d.s === 'letter') {
+    document.body.className = 'letter';
+    document.getElementById('page').textContent = '@page{size:letter;margin:0}';
+    document.getElementById('meta').textContent = 'Cut on the dashed line. ' + (d.o ? 'Order ' + d.o : '') + (d.w ? ' · Wrap: ' + d.w : '');
+  }
+})();
+</script>
+</body></html>

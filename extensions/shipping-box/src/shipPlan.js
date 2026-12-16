@@ -11,7 +11,7 @@ export const PACKAGES = {
   'Shipper – 6 bottle': {dims: [20, 12, 9], tare: 0},
   'Shipper – 12 bottle': {dims: [20, 14, 12], tare: 0},
   'Small items box – up to 6': {dims: [14, 11, 11], tare: 2},
-  'Small items box – up to 24': {dims: [22, 18, 11], tare: 3},
+  'Small items box – up to 24': {dims: [22, 18, 12], tare: 3},
 };
 export const PKG_FOR = {'1-bottle shipper': 'Shipper – 1 bottle', '2-bottle shipper': 'Shipper – 2 bottle', '3-bottle shipper': 'Shipper – 3 bottle',
   '6-bottle shipper': 'Shipper – 6 bottle', '12-bottle shipper': 'Shipper – 12 bottle',

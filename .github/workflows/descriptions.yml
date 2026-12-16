@@ -1,0 +1,28 @@
+name: Description sync
+# Daily 5 AM New York time: re-copies each product's page fields (brdry.*) into its Description,
+# only where they differ, so Google / Shop app / Shopify search / POS match the product page.
+# Run it by hand with "write" off to see what would change without writing anything.
+on:
+  schedule:
+    - cron: "0 10 * * *"
+  workflow_dispatch:
+    inputs:
+      write:
+        description: "Write changes to Shopify (off = report only)"
+        type: boolean
+        default: false
+permissions:
+  contents: read
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - env:
+          SHOP: ethc-tyw77f-bp.myshopify.com
+          CLIENT_ID: 880568b87da2bef745603ad19896d3ad
+          CLIENT_SECRET: ${{ secrets.SHOPIFY_CLIENT_SECRET }}
+          WRITE: ${{ (github.event_name == 'schedule' || inputs.write) && '1' || '0' }}
+        run: node descriptions/sync.mjs

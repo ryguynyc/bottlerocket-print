@@ -229,9 +229,10 @@ export function buildFields(product, result) {
     if (pal) out.push({ id: 'mf:palette', label: 'Category colour', kind: 'metafield', key: 'palette', type: 'single_line_text_field', current: '', value: pal, raw: pal, note: '', flagged: false, checked: true });
   }
   out.push({
-    id: 'compose', label: 'Rebuild the product description from these fields (same format as the rest of the store)', kind: 'compose',
-    current: htmlToText(product?.descriptionHtml).slice(0, 200), value: '', note: '', flagged: false,
-    checked: !product?.descriptionHtml || out.some((f) => f.checked && f.kind === 'metafield'),
+    id: 'compose', label: 'Product description: copied automatically from the page fields on Save', kind: 'compose', locked: true,
+    current: htmlToText(product?.descriptionHtml).slice(0, 200), value: '',
+    note: 'Always on (RyanG, Dec 16 2026): the Description is never typed by hand. A daily check re-copies it whenever page fields are edited later.', flagged: false,
+    checked: true,
   });
   return out;
 }
@@ -289,7 +290,8 @@ export function buildSave(productId, fields, images = [], alt = '', currentMetaf
     else if (f.kind === 'tags') tags = [...tags, ...f.tags];
   }
   if (metafields.length) product.metafields = metafields;
-  if (fields.some((f) => f.kind === 'compose' && f.checked)) {
+  // Always rebuilt from the page fields (current + ticked), so the Description never drifts from the page.
+  {
     const merged = { ...currentMetafields };
     for (const m of metafields) merged[m.key] = m.value;
     const html = composeDescription(merged);

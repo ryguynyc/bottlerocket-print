@@ -23,7 +23,7 @@ test('maps fields, skips identical and empty values', () => {
   const ids = f.map((x) => x.id);
   assert.ok(!ids.includes('description'));
   assert.equal(f.find((x) => x.id === 'mf:style_line').value, 'Pale gold, dry, light-bodied, citrus, pine');
-  assert.ok(f.find((x) => x.id === 'compose').checked, 'empty description gets rebuilt');
+  assert.ok(f.find((x) => x.id === 'compose').checked && f.find((x) => x.id === 'compose').locked, 'description is always rebuilt');
   assert.ok(!ids.includes('mf:sugar'), 'same value skipped');
   assert.ok(!ids.includes('mf:caffeine'), 'empty skipped');
   assert.equal(f.find((x) => x.id === 'mf:eyes').value, 'Clear bright');

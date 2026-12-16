@@ -55,17 +55,19 @@ export function planBoxes(items) {
     groups[big ? 'bottles' : 'small'].push({...it, units});
   }
   const boxes = [];
+  // Biggest packs first, each into the first box with room (a pack is never split), so boxes fill
+  // up before a new one starts: e.g. 30 cans = 24 + 6, not 20 + 10.
   const fill = (list, cap, kind, pick) => {
-    let cur = null;
-    for (const it of list) {
-      for (let n = 0; n < it.quantity; n++) {
-        if (!cur || cur.holds + it.units > cap) { cur = {holds: 0, kind, items: []}; boxes.push(cur); }
-        cur.holds += it.units;
-        const row = cur.items.find((r) => r.key === it.key && r.title === it.title);
-        if (row) row.quantity += 1; else cur.items.push({key: it.key, title: it.title, quantity: 1});
-      }
+    const mine = [];
+    const packs = list.flatMap((it) => Array.from({length: it.quantity}, () => it)).sort((a, b) => b.units - a.units);
+    for (const it of packs) {
+      let cur = mine.find((b) => b.holds + it.units <= cap);
+      if (!cur) { cur = {holds: 0, kind, items: []}; mine.push(cur); boxes.push(cur); }
+      cur.holds += it.units;
+      const row = cur.items.find((r) => r.key === it.key && r.title === it.title);
+      if (row) row.quantity += 1; else cur.items.push({key: it.key, title: it.title, quantity: 1});
     }
-    for (const b of boxes) if (b.kind === kind) Object.assign(b, pick(b.holds), {holds: b.holds, kind, items: b.items});
+    for (const b of mine) Object.assign(b, pick(b.holds), {holds: b.holds, kind, items: b.items});
   };
   fill(groups.bottles, 12, 'bottles', bottleBox);
   fill(groups.small, 24, 'small', (n) => (n <= 6 ? CAN_BOX : BIG_CAN_BOX));

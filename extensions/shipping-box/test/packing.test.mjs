@@ -29,3 +29,13 @@ assert.deepEqual(mix.boxes.map((x) => x.items.map((r) => r.quantity)), [[12], [2
 const voss = planBoxes([{key: 'v', title: 'Voss Still 6-Pack', quantity: 3, weightLb: 21}]);
 assert.equal(names(voss), '12-bottle shipper+6-bottle shipper');
 console.log('packing tests passed');
+
+// 30 small units fill a 24 box first, then the 6 box (order #1007).
+{
+  const p = planBoxes([
+    {key: 'ft', title: 'Fever Tree Tonic Water 4-Pack', quantity: 2, weightLb: 3},
+    {key: 'pe', title: 'Peroni 0.0 6-Pack', quantity: 3, weightLb: 6},
+    {key: 'ta', title: 'Tangry Tangerine Tantrum', quantity: 4, weightLb: 0.75},
+  ]);
+  assert.deepEqual(p.boxes.map((x) => [x.name, x.holds]), [['Small items box (24)', 24], ['Small items box (6)', 6]]);
+}

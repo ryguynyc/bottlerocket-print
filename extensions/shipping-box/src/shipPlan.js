@@ -27,6 +27,19 @@ export function paidPlan(codes = []) {
   return {service: 'ground', boxes: 0};
 }
 
+// Label cost estimate (RyanG, Dec 16 2026): Shopify gives apps no label price, but its UPS checkout
+// quote for the same billed weight to the same address matches the label within cents. The quote
+// uses the hidden "Rate probe" product (0.5 lb each; UPS is enabled only for it) in the default
+// 1.5 lb package, so the probe count is the box's billed weight (actual or size-based, whichever is
+// more, as UPS bills it) less that package.
+export const PROBE_VARIANT = 'gid://shopify/ProductVariant/68892752675120';
+export function billedLb(type, lb) {
+  const [l, w, h] = PACKAGES[type].dims;
+  return Math.max(Math.ceil(lb), Math.ceil((l * w * h) / 139));
+}
+export const probeQty = (billed) => Math.max(1, Math.round((billed - 1.5) / 0.5));
+export const SERVICE_TITLE = {ground: /UPS\W*Ground/i, '2day': /2nd\W*Day/i};
+
 export const isOpen = (fo) => ['OPEN', 'IN_PROGRESS'].includes(fo.status) && itemsOf(fo).length > 0;
 
 export function itemsOf(fo) {

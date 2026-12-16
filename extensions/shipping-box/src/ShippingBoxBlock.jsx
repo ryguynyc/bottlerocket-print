@@ -2,7 +2,7 @@ import '@shopify/ui-extensions/preact';
 import {render} from 'preact';
 import {useEffect, useState} from 'preact/hooks';
 import {planBoxes, toPounds} from './packing.js';
-import {PACKAGES, SERVICES, paidPlan, itemsOf, isOpen, planShipments, lbOf, splitsFor, wantOf, matchShipments, labelInput} from './shipPlan.js';
+import {PACKAGES, SERVICES, paidPlan, PROBE_VARIANT, billedLb, probeQty, SERVICE_TITLE, itemsOf, isOpen, planShipments, lbOf, splitsFor, wantOf, matchShipments, labelInput} from './shipPlan.js';
 
 export default async () => {
   render(<Block />, document.body);
@@ -14,6 +14,8 @@ export default async () => {
 
 const QUERY = `query O($id: ID!) { shop { metafield(namespace: "$app", key: "price_check") { jsonValue } }
   order(id: $id) {
+  shippingAddress { address1 address2 city provinceCode zip countryCodeV2 }
+  labelCost: metafield(namespace: "$app", key: "label_cost") { jsonValue }
   totalShippingPriceSet { shopMoney { amount currencyCode } }
   shippingLines(first: 3) { nodes { title code } }
   lineItems(first: 100) { nodes { id title currentQuantity requiresShipping
@@ -31,6 +33,21 @@ const SPLIT = `mutation S($id: ID!, $items: [FulfillmentOrderLineItemInput!]!) {
 const BUY = `mutation B($input: ShippingLabelPurchaseInput!) {
   shippingLabelPurchase(shippingLabelPurchase: $input) {
     shippingLabelPurchaseResult { id } userErrors { message } } }`;
+
+const CALC = `mutation C($input: DraftOrderInput!) { draftOrderCalculate(input: $input) {
+  calculatedDraftOrder { availableShippingRates { title price { amount } } } userErrors { message } } }`;
+
+const SAVE = `mutation M($m: [MetafieldsSetInput!]!) { metafieldsSet(metafields: $m) { userErrors { message } } }`;
+
+// Shopify's UPS quote for one box to this order's address (null if UPS gives none).
+async function quoteBox(addr, type, lb, service) {
+  const a = addr || {};
+  const input = {lineItems: [{variantId: PROBE_VARIANT, quantity: probeQty(billedLb(type, lb))}],
+    shippingAddress: {address1: a.address1, address2: a.address2, city: a.city, provinceCode: a.provinceCode, zip: a.zip, countryCode: a.countryCodeV2 || 'US'}};
+  const rates = (await admin(CALC, {input})).draftOrderCalculate?.calculatedDraftOrder?.availableShippingRates || [];
+  const r = rates.find((x) => !/\bbox/i.test(x.title) && SERVICE_TITLE[service].test(x.title));
+  return r ? Number(r.price.amount) : null;
+}
 
 const RESULT = `query R($id: ID!) { node(id: $id) { ... on ShippingLabelPurchaseResult {
   status done errors { message } shippingLabels { id shippingDocuments { url documentType } } } } }`;
@@ -66,6 +83,7 @@ function Block() {
   const [draft, setDraft] = useState(null); // [{type, qty: {foLineItemId: n}}] when boxes were changed
   const [progress, setProgress] = useState('');
   const [printed, setPrinted] = useState([]); // [{box, url}]
+  const [est, setEst] = useState(null); // {total, each: [n|null]} UPS quote for the boxes being bought
   const load = () => admin(QUERY, {id: orderId}).then((d) => setData({...d.order, rateCheck: d.shop?.metafield?.jsonValue || null})).catch((e) => setErr(String(e.message || e)));
   useEffect(() => { load(); }, []);
 
@@ -101,6 +119,14 @@ function Block() {
   const addBox = () => setDraft([...draft, {type: 'Shipper – 1 bottle', qty: Object.fromEntries(foItems.map((it) => [it.key, 0]))}]);
   const removeBox = (bi) => setDraft(draft.filter((_, i) => i !== bi));
 
+  async function estimate() {
+    try {
+      const each = [];
+      for (const b of filled) each.push(await quoteBox(data.shippingAddress, b.type, lbOf(b), service));
+      setEst({each, total: each.every((x) => x != null) ? each.reduce((s, x) => s + x, 0) : null});
+    } catch (e) { setEst({each: [], total: null}); }
+  }
+
   async function shipAll() {
     setStep('working');
     try {
@@ -133,6 +159,15 @@ function Block() {
         done.push({box: `Box ${i + 1}: ${t.type}`, url});
         setPrinted([...done]);
       }
+      // 4. Note what UPS charges for these labels (Shopify's quote, same address and billed weight).
+      try {
+        setProgress('Noting the label cost…');
+        const boxes = [...(data.labelCost?.jsonValue?.boxes || [])];
+        for (const t of todo) boxes.push({type: t.type, lb: t.lb, cost: await quoteBox(data.shippingAddress, t.type, t.lb, service)});
+        const total = boxes.every((b) => b.cost != null) ? Math.round(boxes.reduce((s, b) => s + b.cost, 0) * 100) / 100 : null;
+        await admin(SAVE, {m: [{ownerId: orderId, namespace: '$app', key: 'label_cost', type: 'json',
+          value: JSON.stringify({service, total, paid: Number(charged?.amount || 0), boxes, at: new Date().toISOString()})}]});
+      } catch (e) { /* the labels are bought; the cost note is a nice-to-have */ }
       setStep('done');
       setDraft(null);
       await load();
@@ -179,7 +214,7 @@ function Block() {
 
         {step === 'plan' && n > 0 && (
           <s-stack direction="inline" gap="small" alignItems="center">
-            <s-button variant="primary" disabled={off.length > 0} onClick={() => setStep('confirm')}>Buy {n} {svcName} label{n === 1 ? '' : 's'}</s-button>
+            <s-button variant="primary" disabled={off.length > 0} onClick={() => { setStep('confirm'); setEst(null); estimate(); }}>Buy {n} {svcName} label{n === 1 ? '' : 's'}</s-button>
             {single && <s-button variant="tertiary" onClick={startEdit}>Change boxes</s-button>}
           </s-stack>
         )}
@@ -187,6 +222,7 @@ function Block() {
           <s-banner tone="info">
             <s-stack direction="block" gap="small">
               <s-text>Buy {n} {svcName} label{n === 1 ? '' : 's'} with Shopify Shipping, one per box above? The cost goes on your Shopify bill and the customer gets tracking by email.</s-text>
+              <s-text type="strong">{!est ? 'Getting the UPS price…' : est.total == null ? 'UPS gave no price for these boxes; check the cost in Orders > Shipping labels.' : `UPS charges about $${est.total.toFixed(2)} for ${n === 1 ? 'this label' : 'these labels'}. The customer paid ${money(charged) || '$0.00'}.`}</s-text>
               <s-stack direction="inline" gap="small">
                 <s-button variant="primary" onClick={shipAll}>Buy {n} label{n === 1 ? '' : 's'}</s-button>
                 <s-button onClick={() => setStep('plan')}>Cancel</s-button>
@@ -229,7 +265,13 @@ function Block() {
 
         <s-divider></s-divider>
         {(() => { const st = rateStatus(data.rateCheck); return <s-badge tone={st.tone}>{st.text}</s-badge>; })()}
-        <s-text color="subdued">Customer paid {money(charged) || '$0.00'} for shipping{method ? ` (${method})` : ''}. Label costs are in Orders &gt; Shipping labels.</s-text>
+        {(() => {
+          const lc = data.labelCost?.jsonValue;
+          const paid = Number(charged?.amount || 0);
+          if (!lc || lc.total == null) return <s-text color="subdued">Customer paid {money(charged) || '$0.00'} for shipping{method ? ` (${method})` : ''}. Label costs are in Orders &gt; Shipping labels.</s-text>;
+          const diff = paid - lc.total;
+          return <s-badge tone={diff < 0 ? 'critical' : 'info'}>{`Customer paid $${paid.toFixed(2)} · labels cost about $${lc.total.toFixed(2)} · ${diff < 0 ? `short $${(-diff).toFixed(2)}` : `$${diff.toFixed(2)} over`}`}</s-badge>;
+        })()}
       </s-stack>
     </s-admin-block>
   );

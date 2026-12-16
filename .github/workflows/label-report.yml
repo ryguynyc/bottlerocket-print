@@ -1,0 +1,26 @@
+name: Weekly shipping paid vs label cost
+# Mondays 8 AM New York time: emails (as a GitHub issue) what customers paid for shipping vs what
+# the labels bought from the order card cost, and flags any order where the labels cost more.
+on:
+  schedule:
+    - cron: "0 13 * * 1"
+  workflow_dispatch:
+permissions:
+  contents: read
+  issues: write
+jobs:
+  report:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: delivery } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - env:
+          SHOP: ethc-tyw77f-bp.myshopify.com
+          CLIENT_ID: 880568b87da2bef745603ad19896d3ad
+          CLIENT_SECRET: ${{ secrets.SHOPIFY_CLIENT_SECRET }}
+        run: node scripts/label-report.mjs
+      - name: Email the report (GitHub issue)
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: gh api repos/${{ github.repository }}/issues -f title="Shipping paid vs label cost $(date +%F)" -F body=@report.md

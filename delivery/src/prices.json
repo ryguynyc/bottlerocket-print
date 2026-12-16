@@ -1,36 +1,184 @@
 {
-  "version": "2026-12-15",
-  "note": "UPS Ground per box, whole dollars. Each = Shopify Shipping's UPS Ground quote to the priciest probe address in the region + 5% cushion, rounded up. The daily price check (scripts/price-check.mjs) moves each price up or down to match.",
-  "cushion": 0.05,
-  "prices": {
-    "northeast": { "b1": 12, "b2": 14, "b3": 16, "b6": 22, "b12": 35, "s6": 17, "s24": 27 },
-    "middle": { "b1": 16, "b2": 20, "b3": 25, "b6": 38, "b12": 61, "s6": 27, "s24": 45 },
-    "west": { "b1": 17, "b2": 22, "b3": 28, "b6": 43, "b12": 69, "s6": 29, "s24": 53 }
+  "version": "2026-12-16",
+  "note": "Price per box in whole dollars, by UPS zone from 10011 (src/zones.json). Each = Shopify Shipping's UPS quote for that box to a town in the zone, rounded up to the dollar, plus the per-box buffer (RyanG: $5 large boxes = 6- and 12-bottle shippers and the 24 small-items box, $2 small boxes). The daily price check (scripts/price-check.mjs) moves each price up or down to match.",
+  "cushion": 0,
+  "buffer": {
+    "b1": 2,
+    "b2": 2,
+    "b3": 2,
+    "s6": 2,
+    "b6": 5,
+    "b12": 5,
+    "s24": 5
+  },
+  "services": {
+    "ground": {
+      "name": "UPS Ground",
+      "code": "ground",
+      "match": "UPS\\W*Ground",
+      "prices": {
+        "z2": { "b1": 12, "b2": 14, "b3": 16, "b6": 23, "b12": 29, "s6": 16, "s24": 25 },
+        "z3": { "b1": 13, "b2": 15, "b3": 16, "b6": 25, "b12": 34, "s6": 17, "s24": 28 },
+        "z4": { "b1": 14, "b2": 16, "b3": 18, "b6": 26, "b12": 39, "s6": 18, "s24": 30 },
+        "z5": { "b1": 14, "b2": 19, "b3": 21, "b6": 30, "b12": 46, "s6": 22, "s24": 35 },
+        "z6": { "b1": 16, "b2": 20, "b3": 23, "b6": 35, "b12": 55, "s6": 24, "s24": 42 },
+        "z7": { "b1": 17, "b2": 21, "b3": 26, "b6": 41, "b12": 63, "s6": 28, "s24": 47 },
+        "z8": { "b1": 19, "b2": 23, "b3": 28, "b6": 46, "b12": 70, "s6": 30, "s24": 55 }
+      }
+    },
+    "air": {
+      "name": "UPS 2nd Day Air",
+      "code": "2day",
+      "match": "2nd\\W*Day",
+      "prices": {
+        "z5": { "b1": 23, "b2": 34, "b3": 39, "b6": 59, "b12": 92, "s6": 40, "s24": 73 },
+        "z6": { "b1": 25, "b2": 47, "b3": 56, "b6": 90, "b12": 149, "s6": 58, "s24": 115 },
+        "z7": { "b1": 29, "b2": 49, "b3": 58, "b6": 94, "b12": 156, "s6": 61, "s24": 120 },
+        "z8": { "b1": 32, "b2": 51, "b3": 61, "b6": 98, "b12": 163, "s6": 64, "s24": 126 }
+      }
+    }
   },
   "probes": {
     "variantId": "gid://shopify/ProductVariant/68892752675120",
-    "billedLb": { "b1": 5, "b2": 8.5, "b3": 12, "b6": 22.5, "b12": 43.5, "s6": 13, "s24": 32 },
+    "billedLb": {
+      "b1": 5,
+      "b2": 8.5,
+      "b3": 12,
+      "b6": 22.5,
+      "b12": 43.5,
+      "s6": 13,
+      "s24": 32
+    },
     "boxes": {
-      "b1": [15, 7, 5], "b2": [15, 11, 5], "b3": [20, 12, 6], "b6": [20, 12, 9], "b12": [20, 14, 12], "s6": [14, 11, 11], "s24": [22, 18, 11]
+      "b1": [
+        15,
+        7,
+        5
+      ],
+      "b2": [
+        15,
+        11,
+        5
+      ],
+      "b3": [
+        20,
+        12,
+        6
+      ],
+      "b6": [
+        20,
+        12,
+        9
+      ],
+      "b12": [
+        20,
+        14,
+        12
+      ],
+      "s6": [
+        14,
+        11,
+        11
+      ],
+      "s24": [
+        22,
+        18,
+        11
+      ]
     },
     "addresses": {
-      "northeast": [
-        { "address1": "61 Main St", "city": "Bangor", "provinceCode": "ME", "zip": "04401" },
-        { "address1": "100 N Tryon St", "city": "Charlotte", "provinceCode": "NC", "zip": "28202" },
-        { "address1": "7 W Pond Dr", "city": "Water Mill", "provinceCode": "NY", "zip": "11976" }
-      ],
-      "middle": [
-        { "address1": "1437 Bannock St", "city": "Denver", "provinceCode": "CO", "zip": "80202" },
-        { "address1": "1500 Marilla St", "city": "Dallas", "provinceCode": "TX", "zip": "75201" },
-        { "address1": "3500 Pan American Dr", "city": "Miami", "provinceCode": "FL", "zip": "33133" },
-        { "address1": "350 S 5th St", "city": "Minneapolis", "provinceCode": "MN", "zip": "55415" },
-        { "address1": "121 N LaSalle St", "city": "Chicago", "provinceCode": "IL", "zip": "60602" }
-      ],
-      "west": [
-        { "address1": "200 N Spring St", "city": "Los Angeles", "provinceCode": "CA", "zip": "90012" },
-        { "address1": "400 Pine St", "city": "Seattle", "provinceCode": "WA", "zip": "98101" },
-        { "address1": "300 N Kansas St", "city": "El Paso", "provinceCode": "TX", "zip": "79901" }
-      ]
+      "ground": {
+        "z2": [
+          {
+            "address1": "209 Joralemon St",
+            "city": "Brooklyn",
+            "provinceCode": "NY",
+            "zip": "11201"
+          }
+        ],
+        "z3": [
+          {
+            "address1": "1 City Hall Sq",
+            "city": "Boston",
+            "provinceCode": "MA",
+            "zip": "02201"
+          }
+        ],
+        "z4": [
+          {
+            "address1": "100 N Tryon St",
+            "city": "Charlotte",
+            "provinceCode": "NC",
+            "zip": "28202"
+          }
+        ],
+        "z5": [
+          {
+            "address1": "55 Trinity Ave SW",
+            "city": "Atlanta",
+            "provinceCode": "GA",
+            "zip": "30303"
+          }
+        ],
+        "z6": [
+          {
+            "address1": "3500 Pan American Dr",
+            "city": "Miami",
+            "provinceCode": "FL",
+            "zip": "33133"
+          }
+        ],
+        "z7": [
+          {
+            "address1": "1437 Bannock St",
+            "city": "Denver",
+            "provinceCode": "CO",
+            "zip": "80202"
+          }
+        ],
+        "z8": [
+          {
+            "address1": "200 N Spring St",
+            "city": "Los Angeles",
+            "provinceCode": "CA",
+            "zip": "90012"
+          }
+        ]
+      },
+      "air": {
+        "z5": [
+          {
+            "address1": "200 E Wells St",
+            "city": "Milwaukee",
+            "provinceCode": "WI",
+            "zip": "53202"
+          }
+        ],
+        "z6": [
+          {
+            "address1": "3500 Pan American Dr",
+            "city": "Miami",
+            "provinceCode": "FL",
+            "zip": "33133"
+          }
+        ],
+        "z7": [
+          {
+            "address1": "1437 Bannock St",
+            "city": "Denver",
+            "provinceCode": "CO",
+            "zip": "80202"
+          }
+        ],
+        "z8": [
+          {
+            "address1": "200 N Spring St",
+            "city": "Los Angeles",
+            "provinceCode": "CA",
+            "zip": "90012"
+          }
+        ]
+      }
     }
   }
 }

@@ -1,31 +1,31 @@
-// Per-box shipping prices (RyanG, Dec 15 2026): checkout packs the cart with the same rules as the
-// order's Shipping box card (extensions/shipping-box/src/packing.js) and charges a flat UPS Ground
-// price per box, by region. Prices = Shopify Shipping's real UPS Ground label price to the most
-// expensive address in the region (Dec 15 2026 quotes), rounded up to the next dollar.
-// Small-item boxes are priced by size: UPS bills them by dimensions (about 13 lb and 32 lb).
+// Per-box shipping prices (RyanG, Dec 15-16 2026): checkout packs the cart with the same rules as the
+// order's Shipping box card (extensions/shipping-box/src/packing.js) and charges a price per box for
+// UPS Ground and UPS 2nd Day Air. Prices are by UPS zone from our ZIP (10011): src/zones.json maps
+// each 3-digit ZIP prefix to its zone (built from Shopify's own UPS quotes by scripts/zone-map.mjs),
+// and src/prices.json holds each zone's price per box (Shopify Shipping's UPS quote, rounded up to
+// the dollar, kept current by the daily price check). Small-item boxes are priced by size because
+// UPS bills them by dimensions (about 13 lb and 32 lb).
 import { planBoxes } from "../../extensions/shipping-box/src/packing.js";
 
 import TABLE from "./prices.json" with { type: "json" };
+import ZONES from "./zones.json" with { type: "json" };
 
-// cents, per box (from src/prices.json, kept current by the weekly price check)
 export const PRICE_VERSION = TABLE.version;
-export const PRICES = Object.fromEntries(
-  Object.entries(TABLE.prices).map(([r, t]) => [r, Object.fromEntries(Object.entries(t).map(([k, d]) => [k, Math.round(d * 100)]))]),
-);
+const cents = (t) => Object.fromEntries(Object.entries(t).map(([z, row]) => [z, Object.fromEntries(Object.entries(row).map(([k, d]) => [k, Math.round(d * 100)]))]));
+// { ground: { z2: { b1: 1200, ... }, ... }, air2: {...} } in cents
+export const PRICES = Object.fromEntries(Object.entries(TABLE.services).map(([svc, def]) => [svc, cents(def.prices)]));
 
-const NORTHEAST = new Set(["ME", "NH", "VT", "MA", "RI", "CT", "NY", "NJ", "PA", "DE", "MD", "DC", "VA", "WV", "NC"]);
-const WEST = new Set(["CA", "OR", "WA", "NV", "AZ", "UT", "ID", "MT", "WY", "NM"]);
 const NOT_SERVED = new Set(["AK", "HI", "PR", "VI", "GU", "AS", "MP", "AA", "AE", "AP"]);
-// El Paso area is UPS zone 8 from New York (same price as Los Angeles).
-const WEST_ZIP3 = new Set(["798", "799", "885"]);
 
-export function regionFor(destination = {}) {
+// UPS zone (2-8) for a service, or null where we don't ship. A ZIP prefix missing from the map
+// gets zone 8 (the dearest) so it is never undercharged.
+export function zoneFor(destination = {}, service = "ground") {
   const st = String(destination.province || "").toUpperCase();
-  const zip = String(destination.postal_code || "").replace(/\D/g, "").slice(0, 5);
+  const zip3 = String(destination.postal_code || "").replace(/\D/g, "").slice(0, 3);
   if (!st || NOT_SERVED.has(st)) return null;
-  if (WEST.has(st) || WEST_ZIP3.has(zip.slice(0, 3))) return "west";
-  if (NORTHEAST.has(st)) return "northeast";
-  return "middle";
+  if (service === "ground") return "z" + (ZONES.ground[zip3] || 8);
+  // 2nd Day Air only where Shopify offers it (where it beats Ground's transit time).
+  return ZONES.air[zip3] ? "z" + ZONES.air[zip3] : null;
 }
 
 export function priceKey(box) {
@@ -52,22 +52,26 @@ export function planText(plan) {
 }
 
 export function shippingRates(rate, prices = PRICES) {
-  const region = regionFor(rate.destination);
-  if (!region) return [];
   const items = itemsFromRate(rate.items);
   if (!items.length) return [];
   const plan = planBoxes(items);
   if (!plan.boxes.length) return [];
-  const table = prices[region];
-  const total = plan.boxes.reduce((s, b) => s + table[priceKey(b)], 0);
   const n = plan.boxes.length;
-  return [{
-    service_name: `UPS Ground, ${n} ${n === 1 ? "box" : "boxes"}`,
-    // The code is stored on the order's shipping line: box count + price table version, so the
-    // order card can check the order still packs into what was charged.
-    service_code: `br_ground_${n}box_v${PRICE_VERSION}`,
-    total_price: String(total),
-    description: plan.boxes.map((b, i) => `Box ${i + 1}: ${b.name}`).join("; "),
-    currency: "USD",
-  }];
+  const out = [];
+  for (const [svc, def] of Object.entries(TABLE.services)) {
+    const zone = zoneFor(rate.destination, svc);
+    const table = zone && prices[svc]?.[zone];
+    if (!table || Object.values(table).some((v) => !(v > 0))) continue;
+    const total = plan.boxes.reduce((s, b) => s + table[priceKey(b)], 0);
+    out.push({
+      service_name: `${def.name}, ${n} ${n === 1 ? "box" : "boxes"}`,
+      // Stored on the order's shipping line: service + box count + price table version, so the
+      // order card knows which UPS service to buy and can check the order still packs the same.
+      service_code: `br_${def.code}_${n}box_v${PRICE_VERSION}`,
+      total_price: String(total),
+      description: plan.boxes.map((b, i) => `Box ${i + 1}: ${b.name}`).join("; "),
+      currency: "USD",
+    });
+  }
+  return out;
 }

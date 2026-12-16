@@ -11,7 +11,7 @@ export const PACKAGES = {
   'Shipper – 6 bottle': {dims: [20, 12, 9], tare: 0},
   'Shipper – 12 bottle': {dims: [20, 14, 12], tare: 0},
   'Small items box – up to 6': {dims: [14, 11, 11], tare: 2},
-  'Small items box – up to 24': {dims: [22, 18, 11], tare: 3},
+  'Small items box – up to 24': {dims: [22, 18, 12], tare: 3},
 };
 export const PKG_FOR = {'1-bottle shipper': 'Shipper – 1 bottle', '2-bottle shipper': 'Shipper – 2 bottle', '3-bottle shipper': 'Shipper – 3 bottle',
   '6-bottle shipper': 'Shipper – 6 bottle', '12-bottle shipper': 'Shipper – 12 bottle',
@@ -52,10 +52,10 @@ export function billedLb(type, lb) {
   const [l, w, h] = PACKAGES[type].dims;
   return Math.max(Math.ceil(lb), Math.ceil((l * w * h) / 139));
 }
-// Per-box buffer added to checkout prices (RyanG, Dec 16 2026): $5 large boxes, $2 small ones.
-// Keep in step with "buffer" in delivery/src/prices.json.
-export const BUFFER = {'Shipper – 1 bottle': 2, 'Shipper – 2 bottle': 2, 'Shipper – 3 bottle': 2, 'Shipper – 4 bottle': 5,
-  'Shipper – 6 bottle': 5, 'Shipper – 12 bottle': 5, 'Small items box – up to 6': 2, 'Small items box – up to 24': 5};
+// Per-box cost added on top of UPS in checkout prices (RyanG, Dec 16 2026; replaced the flat $2/$5).
+// Keep in step with "buffer" in delivery/src/prices.json. (4-bottle orders pack in the 6-bottle box.)
+export const BUFFER = {'Shipper – 1 bottle': 4, 'Shipper – 2 bottle': 5, 'Shipper – 3 bottle': 6, 'Shipper – 4 bottle': 8,
+  'Shipper – 6 bottle': 8, 'Shipper – 12 bottle': 12, 'Small items box – up to 6': 4, 'Small items box – up to 24': 6};
 export const probeQty = (billed) => Math.max(1, Math.round((billed - 1.5) / 0.5));
 export const SERVICE_TITLE = {ground: /UPS\W*Ground/i, '2day': /2nd\W*Day/i};
 

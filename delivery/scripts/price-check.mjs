@@ -92,7 +92,7 @@ const report = [
   raised.length ? `**Raised (live after the automatic deploy):**\n${raised.map((x) => `- ${x}`).join("\n")}` : "No price went up.",
   lower.length ? `**Lowered (live after the automatic deploy):**\n${lower.map((x) => `- ${x}`).join("\n")}` : "",
   missing.length ? `**Warning: Shopify gave no UPS Ground quote for:**\n${missing.map((x) => `- ${x}`).join("\n")}` : "",
-  [`| Service | Zone | Box | Highest UPS quote | Our price | New price (quote + buffer) |`, "|---|---|---|---|---|---|", ...rows].join("\n"),
+  [`| Service | Zone | Box | Highest UPS quote | Our price | New price (quote + box cost) |`, "|---|---|---|---|---|---|", ...rows].join("\n"),
 ].filter(Boolean).join("\n\n");
 fs.writeFileSync("report.md", report + "\n");
 console.log(report);

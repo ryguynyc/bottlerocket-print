@@ -30,7 +30,7 @@ function run(fos) {
   return matchShipments(want, fos.filter(isOpen));
 }
 
-test('order #1006: one small-items-24 box, no split, label = 22x18x11 at 20.25 lb UPS Ground', () => {
+test('order #1006: one small-items-24 box, no split, label = 22x18x12 at 20.25 lb UPS Ground', () => {
   const fos = [structuredClone(ORDER_1006)];
   const boxes = planShipments(fos);
   assert.equal(boxes.length, 1);
@@ -39,7 +39,7 @@ test('order #1006: one small-items-24 box, no split, label = 22x18x11 at 20.25 l
   const todo = run(fos);
   assert.equal(todo[0].fo.id, ORDER_1006.id);
   const input = labelInput(todo[0], new Date('2026-12-16T15:00:00Z'));
-  assert.deepEqual(input.packageInfo.customPackage.dimensions, {length: 22, width: 18, height: 11, unit: 'INCHES'});
+  assert.deepEqual(input.packageInfo.customPackage.dimensions, {length: 22, width: 18, height: 12, unit: 'INCHES'});
   assert.deepEqual(input.totalWeight, {value: 20.25, unit: 'POUNDS'});
   assert.deepEqual(input.preferredRateSelection, {carrierCode: 'ups_shipping', serviceCode: '03'});
 });

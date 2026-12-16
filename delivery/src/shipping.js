@@ -4,7 +4,7 @@
 // each 3-digit ZIP prefix to its zone (built from Shopify's own UPS quotes by scripts/zone-map.mjs),
 // and src/prices.json holds each zone's price per box (Shopify Shipping's UPS quote, rounded up to
 // the dollar, kept current by the daily price check). Small-item boxes are priced by size because
-// UPS bills them by dimensions (about 13 lb and 32 lb).
+// UPS bills them by dimensions (about 13 lb and 35 lb).
 import { planBoxes } from "../../extensions/shipping-box/src/packing.js";
 
 import TABLE from "./prices.json" with { type: "json" };

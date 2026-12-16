@@ -1,6 +1,10 @@
 name: Build UPS zone map
 # Manual only. Prints the zone map (ZONES_JSON line) to the log; a person commits it as delivery/src/zones.json.
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+  push:
+    branches: [claude/zone-pricing]
+    paths: [delivery/scripts/zone-map.mjs]
 permissions: { contents: read }
 jobs:
   map:

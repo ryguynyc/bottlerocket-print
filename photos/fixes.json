@@ -114,15 +114,10 @@
   "note": "front label close-up cut off the name; re-cropped by hand from the bottle photo"
  },
  "goodvines-black-label-sauvignon-blanc": {
-  "front": {
-   "crop": [
-    700,
-    1350,
-    1300,
-    1950
-   ]
-  },
-  "note": "front label close-up cut off the name; re-cropped by hand from the bottle photo"
+  "note": "bottle photo had a grey background; same photo cut out onto white",
+  "bottle": {
+   "url": "https://cdn.shopify.com/s/files/1/1011/8502/8400/files/std-goodvines-black-label-sauvignon-blanc-bottle.jpg"
+  }
  },
  "aplos-mandora-negroni-4-pack": {
   "front": {

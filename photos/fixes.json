@@ -117,6 +117,14 @@
   "note": "bottle photo had a grey background; same photo cut out onto white",
   "bottle": {
    "url": "https://cdn.shopify.com/s/files/1/1011/8502/8400/files/std-goodvines-black-label-sauvignon-blanc-bottle.jpg"
+  },
+  "front": {
+   "crop": [
+    680,
+    1300,
+    1320,
+    1940
+   ]
   }
  },
  "aplos-mandora-negroni-4-pack": {
@@ -558,6 +566,14 @@
   "note": "can cut-out had bites taken out (award badges on the maker photo); maker can photo athleticbrewing.com/products/upside-dawn with the badges painted out by hand",
   "bottle": {
    "file": "fixes/athletic-upside-dawn-bottle-source.png"
+  },
+  "front": {
+   "crop": [
+    560,
+    620,
+    1440,
+    1500
+   ]
   }
  }
 }

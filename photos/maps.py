@@ -49,16 +49,17 @@ _DATA = {}
 
 def _features(kind):
     if kind not in _DATA:
-        name = {"countries": "ne_50m_admin_0_countries.geojson", "admin1": "ne_50m_admin_1_states_provinces_lakes.geojson"}[kind]
+        name = {"countries": "ne_50m_admin_0_countries.geojson", "admin1": "ne_50m_admin_1_states_provinces_lakes.geojson",
+                "countries10": "ne_10m_admin_0_countries.geojson"}[kind]
         with open(_get(name, NE + name)) as fh:
             _DATA[kind] = json.load(fh)["features"]
     return _DATA[kind]
 
 
-def find_country(name):
+def find_country(name, kind="countries"):
     k = ALIASES.get(_key(name), _key(name))
     for fields in (("NAME", "NAME_LONG", "ADMIN", "NAME_EN"), ("FORMAL_EN",)):  # territories share the SOVEREIGNT name: never match on it
-        for f in _features("countries"):
+        for f in _features(kind):
             p = f["properties"]
             if k in {_key(p.get(x) or "") for x in fields}:
                 return f
@@ -66,13 +67,17 @@ def find_country(name):
 
 
 def find_region(country_feature, name):
+    """The region whose own name is `name`; alternate names only when no region is called that
+    (Natural Earth gives DC the English name "Washington", so "Washington" must mean the state)."""
     iso = country_feature["properties"].get("ADM0_A3")
     k = _key(name)
-    for f in _features("admin1"):
+    regions = [f for f in _features("admin1") if f["properties"].get("adm0_a3") == iso]
+    for f in regions:
+        if _key(f["properties"].get("name") or "") == k:
+            return f
+    for f in regions:
         p = f["properties"]
-        if p.get("adm0_a3") != iso:
-            continue
-        names = {_key(p.get(x) or "") for x in ("name", "name_en", "name_alt", "woe_name", "gn_name")}
+        names = {_key(p.get(x) or "") for x in ("name_en", "woe_name", "gn_name")}
         names |= {_key(n) for n in str(p.get("name_alt") or "").split("|")}
         if k in names:
             return f
@@ -109,6 +114,16 @@ def _main_parts(rings):
         if gap <= 0.12 * diag or (gap <= 0.4 * diag and _area(r) > 0.15 * _area(big)):
             keep.append(r)
     return keep
+
+
+SMALL_DEG = 12  # countries narrower than this (in degrees) are drawn from the detailed 10m outlines
+
+
+def _extent(feature):
+    rings = _main_parts(_rings(feature["geometry"]))
+    xs = [x for r in rings for x, _ in r]
+    ys = [y for r in rings for _, y in r]
+    return max(max(xs) - min(xs), max(ys) - min(ys))
 
 
 SQ = 2000
@@ -168,6 +183,8 @@ def draw_map(origin, palette):
     if not country:
         raise ValueError(f'country "{origin[0]}" not found in Natural Earth')
     shape, shows = country, origin[0]
+    if _extent(country) < SMALL_DEG:  # small countries (Denmark, Belgium) look blocky at 50m: use the 10m outline
+        shape = find_country(origin[0], "countries10") or country
     if _key(origin[0]) in US_NAMES and len(origin) > 1:
         st = find_region(country, origin[1])
         if st:

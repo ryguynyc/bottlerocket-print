@@ -1,0 +1,33 @@
+{
+  "heineken-0-0-6-pack": {
+    "note": "photos showed a Heineken race car; bottle from heineken.com (US Heineken 0.0 page)",
+    "bottle": {"url": "https://www.heineken.com/media/yvnpxvvb/heineken_0-0.jpg", "crop_src": [544, 0, 768, 768]},
+    "front": {"crop": [640, 930, 1360, 1650]}
+  },
+  "three-spirit-blurred-vines-spark": {
+    "note": "bottle photo showed the Sharp bottle; maker's own transparent Spark photo (us.threespiritdrinks.com/products/blurred-vines-spark)",
+    "bottle": {"url": "https://cdn.shopify.com/s/files/1/0520/8434/2965/files/Spark_Transparent_NEW_09.26.png?v=1790614096&width=2400"},
+    "front": {"crop": [690, 1170, 1310, 1790]}
+  },
+  "seraphim-cassia": {
+    "note": "cut-out had a white ghost under the jar; same maker photo with the ghost cropped off",
+    "bottle": {"file": "fixes/seraphim-cassia-bottle-source.png"}
+  },
+  "feral-no-1-white-hop-szechuan-pepper": {
+    "note": "bottle had vanished in the cut-out; maker photo feral-drinks.com NUM-1-SFONDO (glass behind it masked out) + maker back label NUM1-RETRO",
+    "bottle": {"file": "fixes/feral-no-1-bottle-source.png"},
+    "front": {"crop": [630, 1050, 1330, 1750]},
+    "back": {"url": "https://cdn.shopify.com/s/files/1/0672/0071/3011/files/NUM1-RETRO.jpg?v=1776326142"}
+  },
+  "feral-no-4-red-lavender-juniper": {
+    "note": "tiny 91px photo and a speck for a front label; maker photo feral-drinks.com NUM-4-SFONDO (glass masked out) + maker back label N4-RETRO",
+    "bottle": {"file": "fixes/feral-no-4-bottle-source.png"},
+    "front": {"crop": [630, 1050, 1330, 1750]},
+    "back": {"url": "https://cdn.shopify.com/s/files/1/0672/0071/3011/files/20260219_N4-NONBIO-RETRO.jpg?v=1780492744"}
+  },
+  "parch-spirits-prickly-paloma-4-pack": {"note": "back label photo was a solid black image", "back": "remove"},
+  "parch-spirits-spiced-pinarita-4-pack": {"note": "back label photo was a solid black image", "back": "remove"},
+  "the-pathfinder-espresso-tonic-4-pack": {"note": "map showed Washington DC, origin is Washington State", "map": true},
+  "the-pathfinder-negroni-4-pack": {"note": "map showed Washington DC, origin is Washington State", "map": true},
+  "ish-mojito": {"note": "Denmark map was blocky; redrawn from the detailed outline", "map": true}
+}

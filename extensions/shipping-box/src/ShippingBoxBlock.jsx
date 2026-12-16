@@ -29,6 +29,13 @@ async function admin(query, variables) {
   return json.data;
 }
 
+// The saved packages in Settings > Shipping and delivery > Packages (Dec 15 2026).
+const PACKAGES = ['Shipper – 1 bottle', 'Shipper – 2 bottle', 'Shipper – 3 bottle', 'Shipper – 4 bottle', 'Shipper – 6 bottle',
+  'Shipper – 12 bottle', 'Small items box – up to 6 (under 375 mL)', 'Small items box – up to 24 (under 375 mL)'];
+
+const PKG_FOR = {'1-bottle shipper': PACKAGES[0], '2-bottle shipper': PACKAGES[1], '3-bottle shipper': PACKAGES[2],
+  '6-bottle shipper': PACKAGES[4], '12-bottle shipper': PACKAGES[5], 'Small items box (6)': PACKAGES[6], 'Small items box (24)': PACKAGES[7]};
+
 const money = (m) => (m ? `$${Number(m.amount).toFixed(2)}` : '');
 
 function itemsOf(fo) {
@@ -44,7 +51,8 @@ function Block() {
   const orderId = shopify.data.selected?.[0]?.id;
   const [data, setData] = useState(null);
   const [err, setErr] = useState('');
-  const [step, setStep] = useState('plan'); // plan | confirm | splitting | done
+  const [step, setStep] = useState('plan'); // plan | edit | splitting | done
+  const [draft, setDraft] = useState(null); // [{type, qty: {key: n}}] while editing
   const load = () => admin(QUERY, {id: orderId}).then((d) => setData(d.order)).catch((e) => setErr(String(e.message || e)));
   useEffect(() => { load(); }, []);
 
@@ -66,14 +74,29 @@ function Block() {
   const nowBoxes = planBoxes(data.lineItems.nodes.filter((n) => n.requiresShipping && n.currentQuantity > 0).map((n) => ({
     key: n.id, title: n.title, quantity: n.currentQuantity, weightLb: toPounds(n.variant?.inventoryItem?.measurement?.weight),
   }))).boxes.length;
-  const splittable = plans.length === 1 && plans[0].plan.boxes.length > 1 ? plans[0] : null;
+  const splittable = plans.length === 1 && (plans[0].plan.boxes.length > 1 || itemsOf(plans[0].fo).length > 1) ? plans[0] : null;
+
+  const foItems = splittable ? itemsOf(splittable.fo) : [];
+  function startEdit() {
+    setDraft(splittable.plan.boxes.map((b) => ({
+      type: PKG_FOR[b.name] || PACKAGES[0], qty: Object.fromEntries(foItems.map((it) => [it.key, b.items.filter((r) => r.key === it.key).reduce((n, r) => n + r.quantity, 0)])),
+    })));
+    setStep('edit');
+  }
+  const setQty = (bi, key, v) => setDraft(draft.map((b, i) => (i === bi ? {...b, qty: {...b.qty, [key]: Math.max(0, parseInt(v, 10) || 0)}} : b)));
+  const setType = (bi, v) => setDraft(draft.map((b, i) => (i === bi ? {...b, type: v} : b)));
+  const addBox = () => setDraft([...draft, {type: PACKAGES[0], qty: Object.fromEntries(foItems.map((it) => [it.key, 0]))}]);
+  const removeBox = (bi) => setDraft(draft.filter((_, i) => i !== bi));
+  const off = draft ? foItems.filter((it) => draft.reduce((n, b) => n + (b.qty[it.key] || 0), 0) !== it.quantity) : [];
+  const filled = draft ? draft.filter((b) => Object.values(b.qty).some((n) => n > 0)) : [];
 
   async function split() {
     setStep('splitting');
     try {
-      const {fo, plan} = splittable;
-      for (const box of plan.boxes.slice(1)) {
-        const d = await admin(SPLIT, {id: fo.id, items: box.items.map((r) => ({id: r.key, quantity: r.quantity}))});
+      const {fo} = splittable;
+      for (const box of filled.slice(1)) {
+        const items = Object.entries(box.qty).filter(([, n]) => n > 0).map(([id, quantity]) => ({id, quantity}));
+        const d = await admin(SPLIT, {id: fo.id, items});
         const ue = d.fulfillmentOrderSplit.userErrors;
         if (ue.length) throw new Error(ue.map((e) => e.message).join('; '));
       }
@@ -100,21 +123,45 @@ function Block() {
           <s-text color="subdued">This order is split into {plans.length} shipments. Click Create shipping label on each one and pick the box shown above.</s-text>
         )}
         {splittable && step === 'plan' && (
-          <s-button onClick={() => setStep('confirm')}>Split into {boxes.length} boxes</s-button>
+          <s-button onClick={startEdit}>Split into boxes…</s-button>
         )}
-        {splittable && step === 'confirm' && (
-          <s-banner tone="info">
-            <s-stack direction="block" gap="small">
-              <s-text>This splits the order into {boxes.length} shipments, one per box above, so each gets its own Create shipping label button with its items filled in. Nothing is shipped or charged.</s-text>
-              <s-stack direction="inline" gap="small">
-                <s-button variant="primary" onClick={split}>Split</s-button>
-                <s-button onClick={() => setStep('plan')}>Cancel</s-button>
-              </s-stack>
+        {splittable && step === 'edit' && draft && (
+          <s-stack direction="block" gap="base">
+            <s-text color="subdued">Check the boxes below. Change how many of each item go in each box, change a box type, or add a box. Nothing is shipped or charged.</s-text>
+            {draft.map((b, bi) => (
+              <s-box key={bi} padding="small" border="base" borderRadius="base">
+                <s-stack direction="block" gap="small">
+                  <s-stack direction="inline" gap="small" alignItems="end">
+                    <s-select label={`Box ${bi + 1}`} value={b.type} onChange={(e) => setType(bi, e.currentTarget.value)}>
+                      {PACKAGES.map((p) => <s-option key={p} value={p}>{p}</s-option>)}
+                    </s-select>
+                    {draft.length > 1 && <s-button variant="tertiary" tone="critical" onClick={() => removeBox(bi)}>Remove box</s-button>}
+                  </s-stack>
+                  {foItems.map((it) => (
+                    <s-number-field key={it.key} label={`${it.title} (of ${it.quantity})`} value={String(b.qty[it.key] || 0)} min={0} max={it.quantity} step={1}
+                      onInput={(e) => setQty(bi, it.key, e.currentTarget.value)}></s-number-field>
+                  ))}
+                </s-stack>
+              </s-box>
+            ))}
+            <s-button onClick={addBox}>Add box</s-button>
+            {off.length > 0 && (
+              <s-banner tone="warning">Box totals don't match the order for: {off.map((it) => `${it.title} (${draft.reduce((n, b) => n + (b.qty[it.key] || 0), 0)} of ${it.quantity})`).join(', ')}</s-banner>
+            )}
+            <s-stack direction="inline" gap="small">
+              <s-button variant="primary" disabled={off.length > 0 || filled.length < 2} onClick={split}>Split into {filled.length} shipments</s-button>
+              <s-button onClick={() => setStep('plan')}>Cancel</s-button>
             </s-stack>
-          </s-banner>
+            {filled.length < 2 && off.length === 0 && <s-text color="subdued">Everything is in one box, so there's nothing to split. Just create one label.</s-text>}
+          </s-stack>
         )}
         {step === 'splitting' && <s-spinner accessibilityLabel="Splitting"></s-spinner>}
-        {step === 'done' && <s-banner tone="success">Split done. Refresh the page to see one shipment per box, then create a label for each and pick its box.</s-banner>}
+        {step === 'done' && (
+          <s-banner tone="success">
+            Split done. Refresh the page to see one shipment per box, then create a label for each and pick its box:{' '}
+            {filled.map((b, i) => `Box ${i + 1}: ${b.type}`).join('; ')}.
+          </s-banner>
+        )}
         {!splittable && plans.length === 1 && boxes.length === 1 && (
           <s-text color="subdued">One box: pick this package when you buy the label.</s-text>
         )}

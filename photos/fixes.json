@@ -553,5 +553,11 @@
    "url": "https://cdn.shopify.com/s/files/1/1011/8502/8400/files/lacewing-1010d9a9a845a619-seg-fine.png"
   },
   "map": true
+ },
+ "athletic-brewing-co-upside-down-0-5-golden-ale": {
+  "note": "can cut-out had bites taken out (award badges on the maker photo); maker can photo athleticbrewing.com/products/upside-dawn with the badges painted out by hand",
+  "bottle": {
+   "file": "fixes/athletic-upside-dawn-bottle-source.png"
+  }
  }
 }

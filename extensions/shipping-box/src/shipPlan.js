@@ -17,6 +17,15 @@ export const PKG_FOR = {'1-bottle shipper': 'Shipper – 1 bottle', '2-bottle sh
   '6-bottle shipper': 'Shipper – 6 bottle', '12-bottle shipper': 'Shipper – 12 bottle',
   'Small items box (6)': 'Small items box – up to 6', 'Small items box (24)': 'Small items box – up to 24'};
 export const UPS_GROUND = {carrierCode: 'ups_shipping', serviceCode: '03'};
+// Checkout service (from the rate app's code "br_<code>_<n>box_v...") -> UPS label service.
+export const SERVICES = {ground: {name: 'UPS Ground', serviceCode: '03'}, '2day': {name: 'UPS 2nd Day Air', serviceCode: '02'}};
+export function paidPlan(codes = []) {
+  for (const c of codes) {
+    const m = /^br_([a-z0-9]+)_(\d+)box/.exec(c || '');
+    if (m && SERVICES[m[1]]) return {service: m[1], boxes: Number(m[2])};
+  }
+  return {service: 'ground', boxes: 0};
+}
 
 export const isOpen = (fo) => ['OPEN', 'IN_PROGRESS'].includes(fo.status) && itemsOf(fo).length > 0;
 
@@ -65,11 +74,11 @@ export function matchShipments(want, shipments) {
   });
 }
 
-export function labelInput(t, now = new Date()) {
+export function labelInput(t, now = new Date(), service = 'ground') {
   const [length, width, height] = PACKAGES[t.type].dims;
   return {
     fulfillmentOrderId: t.fo.id, shippingDatetime: now.toISOString(), notifyCustomer: true,
     packageInfo: {customPackage: {type: 'BOX', dimensions: {length, width, height, unit: 'INCHES'}, weight: {value: PACKAGES[t.type].tare || 0.1, unit: 'POUNDS'}}},
-    totalWeight: {value: t.lb, unit: 'POUNDS'}, preferredRateSelection: UPS_GROUND,
+    totalWeight: {value: t.lb, unit: 'POUNDS'}, preferredRateSelection: {carrierCode: 'ups_shipping', serviceCode: (SERVICES[service] || SERVICES.ground).serviceCode},
   };
 }

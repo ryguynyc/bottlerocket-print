@@ -33,7 +33,9 @@ async function gql(query, variables) {
 
 const Q = `mutation($input: DraftOrderInput!) { draftOrderCalculate(input: $input) {
   calculatedDraftOrder { availableShippingRates { title price { amount } } } userErrors { message } } }`;
-async function ground(lb, addr) {
+const cache = new Map();
+const ground = (lb, addr) => { const k = `${lb}|${addr.zip}`; if (!cache.has(k)) cache.set(k, quote(lb, addr)); return cache.get(k); };
+async function quote(lb, addr) {
   for (let attempt = 0; attempt < 3; attempt++) {
     const r = await fetch(`https://${SHOP}/admin/api/2026-07/graphql.json`, {
       method: "POST",
@@ -46,29 +48,40 @@ async function ground(lb, addr) {
     const j = await r.json();
     if (j.errors?.some((e) => e.extensions?.code === "THROTTLED")) { await new Promise((s) => setTimeout(s, 2000)); continue; }
     if (j.errors || j.data?.draftOrderCalculate?.userErrors?.length) throw new Error(JSON.stringify(j.errors || j.data.draftOrderCalculate.userErrors));
-    const rate = j.data.draftOrderCalculate.calculatedDraftOrder.availableShippingRates.find((x) => /UPS\W*Ground/i.test(x.title) && !/\bbox/i.test(x.title));
-    return rate ? Number(rate.price.amount) : null;
+    // Shopify's own UPS options only (ours are titled "..., N boxes").
+    const rates = j.data.draftOrderCalculate.calculatedDraftOrder.availableShippingRates.filter((x) => !/\bbox/i.test(x.title));
+    const out = {};
+    for (const [svc, def] of Object.entries(table.services)) {
+      const r = rates.find((x) => new RegExp(def.match, "i").test(x.title));
+      out[svc] = r ? Number(r.price.amount) : null;
+    }
+    return out;
   }
-  return null;
+  return {};
 }
 
 const LABEL = { b1: "1 bottle", b2: "2 bottles", b3: "3 bottles", b6: "4-6 bottles", b12: "7-12 bottles", s6: "Small items (6)", s24: "Small items (24)" };
 const raised = [], lower = [], missing = [];
 const rows = [];
-for (const [region, addrs] of Object.entries(table.probes.addresses)) {
-  for (const [key, lb] of Object.entries(table.probes.billedLb)) {
-    let worst = 0, where = "", gaps = 0;
-    for (const a of addrs) {
-      const q = await ground(lb, a);
-      if (q == null) { missing.push(`${region} ${LABEL[key]} to ${a.city}`); gaps++; continue; }
-      if (q > worst) { worst = q; where = a.city; }
+// One quote per zone town and box gives every UPS service at once; each service's zone price is
+// the highest quote among that zone's towns (towns are listed per service zone in probes.addresses).
+for (const [svc, def] of Object.entries(table.services)) {
+  for (const [zone, addrs] of Object.entries(table.probes.addresses[svc])) {
+    for (const [key, lb] of Object.entries(table.probes.billedLb)) {
+      let worst = 0, where = "", gaps = 0;
+      for (const a of addrs) {
+        const q = (await ground(lb, a))[svc];
+        if (q == null) { missing.push(`${def.name} ${zone} ${LABEL[key]} to ${a.city}`); gaps++; continue; }
+        if (q > worst) { worst = q; where = a.city; }
+      }
+      if (!worst) continue;
+      const cur = def.prices[zone][key];
+      const need = Math.ceil(worst * (1 + table.cushion));
+      const tag = `${def.name} zone ${zone.slice(1)} ${LABEL[key]}`;
+      rows.push(`| ${def.name} | ${zone.slice(1)} | ${LABEL[key]} | $${worst.toFixed(2)} (${where}) | $${cur ?? "-"} | $${need} |`);
+      if (cur == null || need > cur) { raised.push(`${tag}: $${cur ?? "-"} -> $${need} (UPS $${worst.toFixed(2)} to ${where})`); def.prices[zone][key] = need; }
+      else if (need < cur && !gaps) { lower.push(`${tag}: $${cur} -> $${need} (UPS $${worst.toFixed(2)} to ${where})`); def.prices[zone][key] = need; }
     }
-    if (!worst) continue;
-    const cur = table.prices[region][key];
-    const need = Math.ceil(worst * (1 + table.cushion));
-    rows.push(`| ${region} | ${LABEL[key]} | $${worst.toFixed(2)} (${where}) | $${cur} | $${need} |`);
-    if (need > cur) { raised.push(`${region} ${LABEL[key]}: $${cur} -> $${need} (UPS Ground $${worst.toFixed(2)} to ${where})`); table.prices[region][key] = need; }
-    else if (need < cur && !gaps) { lower.push(`${region} ${LABEL[key]}: $${cur} -> $${need} (UPS Ground $${worst.toFixed(2)} to ${where})`); table.prices[region][key] = need; }
   }
 }
 
@@ -79,14 +92,14 @@ const report = [
   raised.length ? `**Raised (live after the automatic deploy):**\n${raised.map((x) => `- ${x}`).join("\n")}` : "No price went up.",
   lower.length ? `**Lowered (live after the automatic deploy):**\n${lower.map((x) => `- ${x}`).join("\n")}` : "",
   missing.length ? `**Warning: Shopify gave no UPS Ground quote for:**\n${missing.map((x) => `- ${x}`).join("\n")}` : "",
-  [`| Region | Box | Highest UPS Ground quote | Our price | Quote + ${table.cushion * 100}% |`, "|---|---|---|---|---|", ...rows].join("\n"),
+  [`| Service | Zone | Box | Highest UPS quote | Our price | New price |`, "|---|---|---|---|---|---|", ...rows].join("\n"),
 ].filter(Boolean).join("\n\n");
 fs.writeFileSync("report.md", report + "\n");
 console.log(report);
 const out = process.env.GITHUB_OUTPUT;
 if (out) fs.appendFileSync(out, `raised=${raised.length || lower.length ? "true" : "false"}\nnotify=${raised.length || lower.length || missing.length ? "true" : "false"}\n`);
 // Status for the order Shipping box card ("Rates checked ...").
-const total = Object.values(table.probes.addresses).reduce((n, a) => n + a.length, 0) * Object.keys(table.probes.billedLb).length;
+const total = Object.values(table.probes.addresses).flatMap((z) => Object.values(z)).reduce((n, a) => n + a.length, 0) * Object.keys(table.probes.billedLb).length;
 const status = { checkedAt: new Date().toISOString(), quotes: total - missing.length, expected: total,
   raised: raised.length, lowered: lower.length, version: table.version };
 const shopId = (await gql(`{ shop { id } }`)).shop.id;

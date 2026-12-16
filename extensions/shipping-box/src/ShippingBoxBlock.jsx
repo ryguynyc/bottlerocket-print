@@ -2,7 +2,7 @@ import '@shopify/ui-extensions/preact';
 import {render} from 'preact';
 import {useEffect, useState} from 'preact/hooks';
 import {planBoxes, toPounds} from './packing.js';
-import {PACKAGES, itemsOf, isOpen, planShipments, lbOf, splitsFor, wantOf, matchShipments, labelInput} from './shipPlan.js';
+import {PACKAGES, SERVICES, paidPlan, itemsOf, isOpen, planShipments, lbOf, splitsFor, wantOf, matchShipments, labelInput} from './shipPlan.js';
 
 export default async () => {
   render(<Block />, document.body);
@@ -85,8 +85,8 @@ function Block() {
   // Checkout charge vs the order now (rate app code "br_ground_2box_v2026-12-15").
   const charged = data.totalShippingPriceSet?.shopMoney;
   const method = data.shippingLines.nodes.map((n) => n.title).join(', ');
-  const code = data.shippingLines.nodes.map((n) => n.code || '').find((c) => /^br_ground_\d+box/.test(c)) || '';
-  const paidBoxes = code ? Number(code.match(/^br_ground_(\d+)box/)[1]) : 0;
+  const {service, boxes: paidBoxes} = paidPlan(data.shippingLines.nodes.map((n) => n.code));
+  const svcName = SERVICES[service].name;
   const nowBoxes = planBoxes(data.lineItems.nodes.filter((n) => n.requiresShipping && n.currentQuantity > 0).map((n) => ({
     key: n.id, title: n.title, quantity: n.currentQuantity, weightLb: toPounds(n.variant?.inventoryItem?.measurement?.weight),
   }))).boxes.length;
@@ -115,11 +115,11 @@ function Block() {
       const fresh = (await admin(QUERY, {id: orderId})).order;
       const todo = matchShipments(want, fresh.fulfillmentOrders.nodes.filter(isOpen));
       if (todo.some((t) => !t.fo)) throw new Error('Could not match the boxes to the shipments. Refresh the page and try again.');
-      // 3. Buy a UPS Ground label per box, with that box's size and weight.
+      // 3. Buy a UPS label (the service the customer paid for) per box, with that box's size and weight.
       const done = [];
       for (const [i, t] of todo.entries()) {
         setProgress(`Buying label ${i + 1} of ${todo.length}…`);
-        const r = (await admin(BUY, {input: labelInput(t)})).shippingLabelPurchase;
+        const r = (await admin(BUY, {input: labelInput(t, new Date(), service)})).shippingLabelPurchase;
         if (r.userErrors.length) throw new Error(`Box ${i + 1}: ${r.userErrors.map((e) => e.message).join('; ')}`);
         let res = null;
         for (let n = 0; n < 40; n++) {
@@ -173,20 +173,20 @@ function Block() {
           </s-stack>
         ))}
         {missing.length > 0 && <s-banner tone="warning">No weight set for: {missing.join(', ')}. Its label weight will be too low.</s-banner>}
-        {paidBoxes > 0 && nowBoxes !== paidBoxes && (
+        {paidBoxes > 0 && nowBoxes > 0 && nowBoxes !== paidBoxes && (
           <s-banner tone="warning">The customer paid for {paidBoxes} box{paidBoxes === 1 ? '' : 'es'} at checkout, but the order now packs into {nowBoxes}. It was probably edited.</s-banner>
         )}
 
         {step === 'plan' && n > 0 && (
           <s-stack direction="inline" gap="small" alignItems="center">
-            <s-button variant="primary" disabled={off.length > 0} onClick={() => setStep('confirm')}>Buy {n} UPS label{n === 1 ? '' : 's'}</s-button>
+            <s-button variant="primary" disabled={off.length > 0} onClick={() => setStep('confirm')}>Buy {n} {svcName} label{n === 1 ? '' : 's'}</s-button>
             {single && <s-button variant="tertiary" onClick={startEdit}>Change boxes</s-button>}
           </s-stack>
         )}
         {step === 'confirm' && (
           <s-banner tone="info">
             <s-stack direction="block" gap="small">
-              <s-text>Buy {n} UPS Ground label{n === 1 ? '' : 's'} with Shopify Shipping, one per box above? The cost goes on your Shopify bill and the customer gets tracking by email.</s-text>
+              <s-text>Buy {n} {svcName} label{n === 1 ? '' : 's'} with Shopify Shipping, one per box above? The cost goes on your Shopify bill and the customer gets tracking by email.</s-text>
               <s-stack direction="inline" gap="small">
                 <s-button variant="primary" onClick={shipAll}>Buy {n} label{n === 1 ? '' : 's'}</s-button>
                 <s-button onClick={() => setStep('plan')}>Cancel</s-button>

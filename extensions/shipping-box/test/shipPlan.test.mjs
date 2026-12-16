@@ -70,3 +70,13 @@ test('14 wines + 2 Saicho: 3 boxes (12 + 2 + small), 2 splits', () => {
   assert.deepEqual(todo.map((t) => t.type), ['Shipper – 12 bottle', 'Shipper – 2 bottle', 'Small items box – up to 6']);
   assert.ok(todo.every((t) => t.fo));
 });
+
+test('paid service from the shipping line code picks the UPS label service', async () => {
+  const {paidPlan, labelInput} = await import('../src/shipPlan.js');
+  assert.deepEqual(paidPlan(['br_2day_2box_v2026-12-16']), {service: '2day', boxes: 2});
+  assert.deepEqual(paidPlan([null, 'br_ground_1box_v2026-12-15']), {service: 'ground', boxes: 1});
+  assert.deepEqual(paidPlan(['custom']), {service: 'ground', boxes: 0});
+  const t = {fo: {id: 'fo1'}, type: 'Shipper – 1 bottle', lb: 5};
+  assert.equal(labelInput(t, new Date(), '2day').preferredRateSelection.serviceCode, '02');
+  assert.equal(labelInput(t).preferredRateSelection.serviceCode, '03');
+});

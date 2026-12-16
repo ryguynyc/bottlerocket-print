@@ -426,15 +426,16 @@
   "back": "remove"
  },
  "valckenburg-riesling-zero": {
-  "front": {
-   "crop": [
-    380,
-    1180,
-    960,
-    1760
+  "note": "front label close-up cut off the name; re-cropped by hand from the bottle photo; bottle photo showed two bottles (Riesling + sparkling); Riesling bottle cropped out",
+  "bottle": {
+   "url": "https://cdn.shopify.com/s/files/1/1011/8502/8400/files/std-valckenburg-riesling-zero-bottle.jpg",
+   "crop_src": [
+    470,
+    110,
+    870,
+    1880
    ]
-  },
-  "note": "front label close-up cut off the name; re-cropped by hand from the bottle photo"
+  }
  },
  "cul-sec-souris-sous-la-rhubarbe": {
   "back": "remove",
@@ -446,7 +447,11 @@
  },
  "sensori-play-blood-orange-habanero": {
   "back": "remove",
-  "note": "back slot held a promo shot"
+  "note": "back slot held a promo shot; bottle photo not a white square; same maker can re-squared",
+  "bottle": {
+   "url": "https://cdn.shopify.com/s/files/1/1011/8502/8400/files/play-blood-orange-habanero-e53cfcfc0f014b93.png"
+  },
+  "map": true
  },
  "de-soi-tres-ros-4-pack": {
   "back": "remove",
@@ -474,7 +479,10 @@
  },
  "fever-tree-mediterranean-tonic": {
   "back": "remove",
-  "note": "back slot held a made-up INGREDIENTS text strip"
+  "note": "back slot held a made-up INGREDIENTS text strip; bottle photo was cut off; maker bottle from fever-tree.com product page",
+  "bottle": {
+   "url": "https://fever-tree.s3.eu-west-1.amazonaws.com/images/4924ca8a-f0e0-4410-af6e-f283b2e2edd3.png"
+  }
  },
  "bark-bitter-novara": {
   "back": "remove",
@@ -483,5 +491,32 @@
  "brooklyn-brewery-n-a-brooklyn-original-classic-amber-6-pack": {
   "back": "remove",
   "note": "back slot held a carton shot"
+ },
+ "gruvi-red-blend-4-pack": {
+  "note": "bottle photo showed cans and a glass; earlier single-can cut-out from the backup",
+  "bottle": {
+   "url": "https://cdn.shopify.com/s/files/1/1011/8502/8400/files/red-blend-4-pack-f769e0c522f4043c-seg2.png"
+  },
+  "map": true
+ },
+ "the-pathfinder-hemp-root-n-a-spirit": {
+  "note": "bottle photo was label art only; maker bottle photo drinkthepathfinder.com (pathfinderbottlespritzsmall), cut out",
+  "bottle": {
+   "url": "https://cdn.shopify.com/s/files/1/0559/0355/1643/files/pathfinderbottlespritzsmall.jpg?v=1759164258",
+   "crop_src": [
+    150,
+    100,
+    500,
+    880
+   ]
+  },
+  "map": true
+ },
+ "tilden-lacewing": {
+  "note": "bottle photo not a white square; same maker bottle re-squared",
+  "bottle": {
+   "url": "https://cdn.shopify.com/s/files/1/1011/8502/8400/files/lacewing-1010d9a9a845a619-seg-fine.png"
+  },
+  "map": true
  }
 }

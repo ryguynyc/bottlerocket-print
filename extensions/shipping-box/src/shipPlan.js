@@ -27,6 +27,21 @@ export function paidPlan(codes = []) {
   return {service: 'ground', boxes: 0};
 }
 
+// Order type (RyanG, Dec 16 2026): the card shows only the step that fits.
+// pickup = Shopify pickup (fulfillment order deliveryMethod PICK_UP); delivery = our same-day Manhattan
+// rate (code br_delivery_*) or Shopify local delivery (LOCAL); everything else ships with UPS.
+export const DELIVERY_ZONES = {below_59: 'Below 59th St', '59_125': '59th to 125th St'};
+export function orderKind(codes = [], fulfillmentOrders = []) {
+  const types = fulfillmentOrders.map((fo) => fo.deliveryMethod?.methodType).filter(Boolean);
+  if (types.includes('PICK_UP')) return {kind: 'pickup'};
+  for (const c of codes) {
+    const m = /^br_delivery_(.+)$/.exec(c || '');
+    if (m) return {kind: 'delivery', zone: DELIVERY_ZONES[m[1]] || null};
+  }
+  if (types.includes('LOCAL')) return {kind: 'delivery', zone: null};
+  return {kind: 'ship'};
+}
+
 // Label cost estimate (RyanG, Dec 16 2026): Shopify gives apps no label price, but its UPS checkout
 // quote for the same billed weight to the same address matches the label within cents. The quote
 // uses the hidden "Rate probe" product (0.5 lb each; UPS is enabled only for it) in the default

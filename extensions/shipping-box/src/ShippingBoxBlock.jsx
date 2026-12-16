@@ -2,7 +2,7 @@ import '@shopify/ui-extensions/preact';
 import {render} from 'preact';
 import {useEffect, useState} from 'preact/hooks';
 import {planBoxes, toPounds} from './packing.js';
-import {PACKAGES, SERVICES, paidPlan, PROBE_VARIANT, billedLb, probeQty, SERVICE_TITLE, BUFFER, itemsOf, isOpen, planShipments, lbOf, splitsFor, wantOf, matchShipments, labelInput} from './shipPlan.js';
+import {PACKAGES, SERVICES, paidPlan, orderKind, PROBE_VARIANT, billedLb, probeQty, SERVICE_TITLE, BUFFER, itemsOf, isOpen, planShipments, lbOf, splitsFor, wantOf, matchShipments, labelInput} from './shipPlan.js';
 
 export default async () => {
   render(<Block />, document.body);
@@ -21,7 +21,7 @@ const QUERY = `query O($id: ID!) { shop { metafield(namespace: "$app", key: "pri
   lineItems(first: 100) { nodes { id title currentQuantity requiresShipping
     variant { inventoryItem { measurement { weight { value unit } } } } } }
   fulfillments(first: 20) { shippingLabel { id shippingDocuments { url documentType } } }
-  fulfillmentOrders(first: 20) { nodes { id status
+  fulfillmentOrders(first: 20) { nodes { id status deliveryMethod { methodType }
     lineItems(first: 100) { nodes { id remainingQuantity lineItem { id title requiresShipping
       variant { inventoryItem { measurement { weight { value unit } } } } } } } } }
 } }`;
@@ -38,6 +38,40 @@ const CALC = `mutation C($input: DraftOrderInput!) { draftOrderCalculate(input: 
   calculatedDraftOrder { availableShippingRates { title price { amount } } } userErrors { message } } }`;
 
 const SAVE = `mutation M($m: [MetafieldsSetInput!]!) { metafieldsSet(metafields: $m) { userErrors { message } } }`;
+
+// Pickup and Manhattan delivery orders: no boxes, no labels, just what to do.
+function LocalCard({data, kind}) {
+  const left = data.fulfillmentOrders.nodes.some((fo) => ['OPEN', 'IN_PROGRESS', 'SCHEDULED', 'ON_HOLD'].includes(fo.status));
+  const a = data.shippingAddress;
+  const where = a ? [a.address1, a.address2, a.zip].filter(Boolean).join(', ') : '';
+  if (kind.kind === 'pickup') {
+    return (
+      <s-admin-block heading="Store pickup" collapsedSummary={left ? 'Store pickup' : 'Picked up'}>
+        <s-stack direction="block" gap="small">
+          <s-badge tone="info">Store pickup · no shipping box or label needed</s-badge>
+          <s-text>{left
+            ? 'Get the items together, then use Shopify\'s "Mark as ready for pickup" button above. The customer gets an email that the order is ready. When they collect it, mark it as picked up.'
+            : 'This pickup order is done.'}</s-text>
+        </s-stack>
+      </s-admin-block>
+    );
+  }
+  return (
+    <s-admin-block heading="Manhattan delivery" collapsedSummary={left ? 'Same-day delivery in Manhattan' : 'Delivered'}>
+      <s-stack direction="block" gap="small">
+        <s-badge tone="info">{`Same-day delivery in Manhattan${kind.zone ? ` · ${kind.zone}` : ''}`}</s-badge>
+        {where && <s-text type="strong">{where}</s-text>}
+        {left ? (
+          <>
+            <s-text>We deliver this one ourselves. No shipping box or UPS label is needed.</s-text>
+            <s-banner tone="warning">Don't use Shopify's "Create shipping label" button on this order. Shopify shows it on every delivery, but it would buy a UPS label we don't need. When the order is delivered, use "Mark as fulfilled".</s-banner>
+          </>
+        ) : <s-text>This delivery is done.</s-text>}
+        <s-text color="subdued">Customer paid {money(data.totalShippingPriceSet?.shopMoney) || '$0.00'} for delivery.</s-text>
+      </s-stack>
+    </s-admin-block>
+  );
+}
 
 // Shopify's UPS quote for one box to this order's address (null if UPS gives none).
 async function quoteBox(addr, type, lb, service) {
@@ -89,6 +123,9 @@ function Block() {
 
   if (!data && !err) return <s-admin-block heading="Shipping box"><s-spinner accessibilityLabel="Loading"></s-spinner></s-admin-block>;
   if (!data) return <s-admin-block heading="Shipping box"><s-text color="subdued">{err}</s-text></s-admin-block>;
+
+  const kind = orderKind(data.shippingLines.nodes.map((n) => n.code), data.fulfillmentOrders.nodes);
+  if (kind.kind !== 'ship') return <LocalCard data={data} kind={kind} />;
 
   const open = data.fulfillmentOrders.nodes.filter(isOpen);
   // Each open shipment packs on its own; a single shipment may hold several boxes until it's split.

@@ -435,6 +435,14 @@
     870,
     1880
    ]
+  },
+  "front": {
+   "crop": [
+    690,
+    1220,
+    1310,
+    1840
+   ]
   }
  },
  "cul-sec-souris-sous-la-rhubarbe": {
@@ -451,7 +459,15 @@
   "bottle": {
    "url": "https://cdn.shopify.com/s/files/1/1011/8502/8400/files/play-blood-orange-habanero-e53cfcfc0f014b93.png"
   },
-  "map": true
+  "map": true,
+  "front": {
+   "crop": [
+    300,
+    330,
+    1700,
+    1730
+   ]
+  }
  },
  "de-soi-tres-ros-4-pack": {
   "back": "remove",
@@ -482,6 +498,14 @@
   "note": "back slot held a made-up INGREDIENTS text strip; bottle photo was cut off; maker bottle from fever-tree.com product page",
   "bottle": {
    "url": "https://fever-tree.s3.eu-west-1.amazonaws.com/images/4924ca8a-f0e0-4410-af6e-f283b2e2edd3.png"
+  },
+  "front": {
+   "crop": [
+    630,
+    1080,
+    1390,
+    1840
+   ]
   }
  },
  "bark-bitter-novara": {
@@ -497,7 +521,15 @@
   "bottle": {
    "url": "https://cdn.shopify.com/s/files/1/1011/8502/8400/files/red-blend-4-pack-f769e0c522f4043c-seg2.png"
   },
-  "map": true
+  "map": true,
+  "front": {
+   "crop": [
+    580,
+    1000,
+    1420,
+    1840
+   ]
+  }
  },
  "the-pathfinder-hemp-root-n-a-spirit": {
   "note": "bottle photo was label art only; maker bottle photo drinkthepathfinder.com (pathfinderbottlespritzsmall), cut out",
@@ -510,7 +542,15 @@
     880
    ]
   },
-  "map": true
+  "map": true,
+  "front": {
+   "crop": [
+    600,
+    780,
+    1400,
+    1580
+   ]
+  }
  },
  "tilden-lacewing": {
   "note": "bottle photo not a white square; same maker bottle re-squared",

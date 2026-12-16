@@ -2,6 +2,7 @@ import '@shopify/ui-extensions/preact';
 import {render} from 'preact';
 import {useEffect, useState} from 'preact/hooks';
 import {planBoxes, toPounds} from './packing.js';
+import {PACKAGES, itemsOf, isOpen, planShipments, lbOf, splitsFor, wantOf, matchShipments, labelInput} from './shipPlan.js';
 
 export default async () => {
   render(<Block />, document.body);
@@ -41,33 +42,6 @@ async function admin(query, variables) {
 }
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-// The saved packages in Settings > Shipping and delivery > Packages (Dec 15 2026): inches and empty weight.
-const PACKAGES = {
-  'Shipper – 1 bottle': {dims: [15, 7, 5], tare: 1.5},
-  'Shipper – 2 bottle': {dims: [15, 11, 5], tare: 1},
-  'Shipper – 3 bottle': {dims: [20, 12, 6], tare: 1.5},
-  'Shipper – 4 bottle': {dims: [15, 11, 8], tare: 0},
-  'Shipper – 6 bottle': {dims: [20, 12, 9], tare: 0},
-  'Shipper – 12 bottle': {dims: [20, 14, 12], tare: 0},
-  'Small items box – up to 6': {dims: [14, 11, 11], tare: 2},
-  'Small items box – up to 24': {dims: [22, 18, 11], tare: 3},
-};
-const PKG_FOR = {'1-bottle shipper': 'Shipper – 1 bottle', '2-bottle shipper': 'Shipper – 2 bottle', '3-bottle shipper': 'Shipper – 3 bottle',
-  '6-bottle shipper': 'Shipper – 6 bottle', '12-bottle shipper': 'Shipper – 12 bottle',
-  'Small items box (6)': 'Small items box – up to 6', 'Small items box (24)': 'Small items box – up to 24'};
-const UPS_GROUND = {carrierCode: 'ups_shipping', serviceCode: '03'};
-
-const money = (m) => (m ? `$${Number(m.amount).toFixed(2)}` : '');
-
-function itemsOf(fo) {
-  return fo.lineItems.nodes.filter((n) => n.lineItem?.requiresShipping && n.remainingQuantity > 0).map((n) => ({
-    key: n.id, li: n.lineItem.id, title: n.lineItem.title, quantity: n.remainingQuantity,
-    weightLb: toPounds(n.lineItem.variant?.inventoryItem?.measurement?.weight),
-  }));
-}
-// What's in a shipment, by order line item, so boxes can be matched to shipments after splitting.
-const sigOf = (pairs) => pairs.filter(([, q]) => q > 0).map(([li, q]) => `${li}:${q}`).sort().join('|');
-
 function Block() {
   const orderId = shopify.data.selected?.[0]?.id;
   const [data, setData] = useState(null);
@@ -82,22 +56,13 @@ function Block() {
   if (!data && !err) return <s-admin-block heading="Shipping box"><s-spinner accessibilityLabel="Loading"></s-spinner></s-admin-block>;
   if (!data) return <s-admin-block heading="Shipping box"><s-text color="subdued">{err}</s-text></s-admin-block>;
 
-  const open = data.fulfillmentOrders.nodes.filter((fo) => ['OPEN', 'IN_PROGRESS'].includes(fo.status) && itemsOf(fo).length);
+  const open = data.fulfillmentOrders.nodes.filter(isOpen);
   // Each open shipment packs on its own; a single shipment may hold several boxes until it's split.
-  const plan = open.flatMap((fo) => {
-    const items = itemsOf(fo);
-    const byKey = Object.fromEntries(items.map((it) => [it.key, it]));
-    return planBoxes(items).boxes.map((b) => ({
-      fo, type: PKG_FOR[b.name] || 'Shipper – 1 bottle',
-      qty: Object.fromEntries(items.map((it) => [it.key, b.items.filter((r) => r.key === it.key).reduce((n, r) => n + r.quantity, 0)])),
-      byKey,
-    }));
-  });
+  const plan = planShipments(open);
   const single = open.length === 1 ? open[0] : null;
   const foItems = single ? itemsOf(single) : [];
   const boxes = draft ? draft.map((b) => ({...b, fo: single, byKey: Object.fromEntries(foItems.map((it) => [it.key, it]))})) : plan;
   const filled = boxes.filter((b) => Object.values(b.qty).some((n) => n > 0));
-  const lbOf = (b) => Math.round((Object.entries(b.qty).reduce((s, [k, n]) => s + (b.byKey[k]?.weightLb || 0) * n, 0) + PACKAGES[b.type].tare) * 4) / 4;
   const missing = [...new Set(open.flatMap((fo) => itemsOf(fo).filter((it) => !it.weightLb).map((it) => it.title)))];
   const off = draft ? foItems.filter((it) => draft.reduce((n, b) => n + (b.qty[it.key] || 0), 0) !== it.quantity) : [];
 
@@ -124,36 +89,21 @@ function Block() {
     setStep('working');
     try {
       // 1. One shipment per box: split every extra box off its shipment.
-      const want = filled.map((b) => ({type: b.type, lb: lbOf(b), sig: sigOf(Object.entries(b.qty).map(([k, n]) => [b.byKey[k].li, n]))}));
-      const byFo = new Map();
-      for (const b of filled) byFo.set(b.fo.id, [...(byFo.get(b.fo.id) || []), b]);
-      for (const [foId, list] of byFo) {
-        for (const box of list.slice(1)) {
-          setProgress('Splitting the order into one shipment per box…');
-          const items = Object.entries(box.qty).filter(([, n]) => n > 0).map(([id, quantity]) => ({id, quantity}));
-          const ue = (await admin(SPLIT, {id: foId, items})).fulfillmentOrderSplit.userErrors;
-          if (ue.length) throw new Error(ue.map((e) => e.message).join('; '));
-        }
+      const want = wantOf(filled);
+      for (const sp of splitsFor(filled)) {
+        setProgress('Splitting the order into one shipment per box…');
+        const ue = (await admin(SPLIT, sp)).fulfillmentOrderSplit.userErrors;
+        if (ue.length) throw new Error(ue.map((e) => e.message).join('; '));
       }
       // 2. Match each shipment to its box by what's in it.
       const fresh = (await admin(QUERY, {id: orderId})).order;
-      const shipments = fresh.fulfillmentOrders.nodes.filter((fo) => ['OPEN', 'IN_PROGRESS'].includes(fo.status) && itemsOf(fo).length);
-      const pool = [...shipments]; // boxes with the same contents (e.g. 12 + 12 wines) each take their own shipment
-      const todo = want.map((w) => {
-        const i = pool.findIndex((fo) => sigOf(itemsOf(fo).map((it) => [it.li, it.quantity])) === w.sig);
-        return {...w, fo: i < 0 ? null : pool.splice(i, 1)[0]};
-      });
+      const todo = matchShipments(want, fresh.fulfillmentOrders.nodes.filter(isOpen));
       if (todo.some((t) => !t.fo)) throw new Error('Could not match the boxes to the shipments. Refresh the page and try again.');
       // 3. Buy a UPS Ground label per box, with that box's size and weight.
       const done = [];
       for (const [i, t] of todo.entries()) {
         setProgress(`Buying label ${i + 1} of ${todo.length}…`);
-        const [length, width, height] = PACKAGES[t.type].dims;
-        const r = (await admin(BUY, {input: {
-          fulfillmentOrderId: t.fo.id, shippingDatetime: new Date().toISOString(), notifyCustomer: true,
-          packageInfo: {customPackage: {type: 'BOX', dimensions: {length, width, height, unit: 'INCHES'}, weight: {value: PACKAGES[t.type].tare || 0.1, unit: 'POUNDS'}}},
-          totalWeight: {value: t.lb, unit: 'POUNDS'}, preferredRateSelection: UPS_GROUND,
-        }})).shippingLabelPurchase;
+        const r = (await admin(BUY, {input: labelInput(t)})).shippingLabelPurchase;
         if (r.userErrors.length) throw new Error(`Box ${i + 1}: ${r.userErrors.map((e) => e.message).join('; ')}`);
         let res = null;
         for (let n = 0; n < 40; n++) {

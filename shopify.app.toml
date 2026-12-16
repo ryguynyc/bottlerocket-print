@@ -13,7 +13,7 @@ embedded = true
 api_version = "2026-07"
 
 [access_scopes]
-scopes = "read_products,write_products,write_files,write_shipping,read_orders,write_draft_orders,read_merchant_managed_fulfillment_orders,write_merchant_managed_fulfillment_orders"
+scopes = "read_products,write_products,write_files,write_shipping,read_orders,write_orders,write_draft_orders,read_merchant_managed_fulfillment_orders,write_merchant_managed_fulfillment_orders"
 
 [auth]
 redirect_urls = [ "https://shopify.dev/apps/default-app-home/api/auth" ]

@@ -440,13 +440,14 @@ def approve(p):
     """Same as the admin "Approve photos" action (extensions/photo-review/src/photoReview.js): back up the old photos,
     swap in the reviewed ones, order the gallery, clear the review."""
     review = json.loads(p["mf"].get("photo_review") or "null")
-    if not review or not review.get("slots"):
+    if not review or not (review.get("slots") or review.get("remove")):
         raise RuntimeError("no photos waiting for review")
     alt_of = dict(SLOTS)
     slots = list(review["slots"]) + list(review.get("remove", []))
     old = [m for m in p["media"] if role(m["alt"]) in {alt_of[k] for k in slots}]
     sets = [{"ownerId": p["id"], "namespace": "brdry", "key": "photo_backup", "type": "json",
-             "value": json.dumps({"date": dt.datetime.utcnow().isoformat() + "Z", "media": [{"id": m["id"], "alt": m["alt"], "url": m["image"]["url"]} for m in old]})}]
+             "value": json.dumps({"date": dt.datetime.utcnow().isoformat() + "Z", "media": [{"id": m["id"], "alt": m["alt"], "url": m["image"]["url"]} for m in old],
+                                 "earlier": json.loads(p["mf"].get("photo_backup") or "null")})}]
     back = review["slots"].get("panel") or (review["slots"].get("back") if review["slots"].get("back", {}).get("kind") == "panel" else None)
     if back:
         sets.append({"ownerId": p["id"], "namespace": "brdry", "key": "back_label_source", "type": "json",
@@ -515,6 +516,10 @@ def main():
         if only:
             items = [p for p in items if p["handle"] in only]
         print(f"::notice title=approve-full::{len(items)} products with a full set")
+    elif mode == "approve-all":
+        # RyanG's go-ahead: approve every waiting review, full set or not (same steps as the admin action).
+        items = S.products("tag:photo-review", all_pages=True)
+        print(f"::notice title=approve-all::{len(items)} products waiting")
     elif mode == "fix":
         # Hand-checked fixes (fixes.json); handles given = only those, else every product listed there.
         with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "fixes.json")) as fh:
@@ -568,7 +573,7 @@ def main():
         try:
             if "photos-queue" in p["tags"]:
                 S.set_tag(p["id"], "photos-queue", False)  # first, so the schedule doesn't start the same product again
-            r = fix(p, p["fix"]) if mode == "fix" else maps_only(p) if mode == "maps" else sizes_only(p) if mode == "sizes" else approve(p) if mode == "approve-full" else process(p)
+            r = fix(p, p["fix"]) if mode == "fix" else maps_only(p) if mode == "maps" else sizes_only(p) if mode == "sizes" else approve(p) if mode in ("approve-full", "approve-all") else process(p)
             got = ", ".join(r["slots"].keys()) or "nothing"
             line = f"{p['title']}: {got}" + (f" | {'; '.join(r['flags'])}" if r["flags"] else "")
             print(f"::notice title={p['handle']}::{line[:900]}")

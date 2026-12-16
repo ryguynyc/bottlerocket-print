@@ -36,7 +36,7 @@ jobs:
       - run: pip install -q pillow numpy requests
       - run: python test_photos.py
       - name: Batch
-        if: (github.event_name == 'workflow_dispatch' && (inputs.mode == 'batch' || inputs.mode == 'maps' || inputs.mode == 'fill' || inputs.mode == 'sizes' || inputs.mode == 'approve-full' || inputs.mode == 'fix')) || github.event_name == 'push'
+        if: (github.event_name == 'workflow_dispatch' && (inputs.mode == 'batch' || inputs.mode == 'maps' || inputs.mode == 'fill' || inputs.mode == 'sizes' || inputs.mode == 'approve-full' || inputs.mode == 'approve-all' || inputs.mode == 'fix')) || github.event_name == 'push'
         env: { IN_HANDLES: "${{ inputs.handles }}", IN_MODE: "${{ inputs.mode }}", PHOTO_HINTS: "${{ inputs.hints }}" }
         run: |
           # batch.txt: one handle per line, # lines ignored; a line "mode: maps" redraws only the origin maps

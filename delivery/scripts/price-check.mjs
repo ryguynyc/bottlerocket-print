@@ -34,7 +34,7 @@ async function ground(lb, addr) {
     const j = await r.json();
     if (j.errors?.some((e) => e.extensions?.code === "THROTTLED")) { await new Promise((s) => setTimeout(s, 2000)); continue; }
     if (j.errors || j.data?.draftOrderCalculate?.userErrors?.length) throw new Error(JSON.stringify(j.errors || j.data.draftOrderCalculate.userErrors));
-    const rate = j.data.draftOrderCalculate.calculatedDraftOrder.availableShippingRates.find((x) => /UPS.*Ground/i.test(x.title));
+    const rate = j.data.draftOrderCalculate.calculatedDraftOrder.availableShippingRates.find((x) => /UPS\W*Ground/i.test(x.title) && !/\bbox/i.test(x.title));
     return rate ? Number(rate.price.amount) : null;
   }
   return null;

@@ -6,7 +6,7 @@ on:
         description: "Up to 10 product handles (space or comma separated), for mode batch"
         required: false
       mode:
-        description: "batch, fill (whole store without a full set; handles = shard like 0/6), maps (redraw only the origin map, adds it to the review), check (tag Needs photos) or report (check + CSV with OCR of back labels)"
+        description: "batch, fix (hand-checked fixes from fixes.json; handles = only these), fill (whole store without a full set; handles = shard like 0/6), maps (redraw only the origin map, adds it to the review), check (tag Needs photos) or report (check + CSV with OCR of back labels)"
         required: false
         default: batch
       hints:
@@ -36,7 +36,7 @@ jobs:
       - run: pip install -q pillow numpy requests
       - run: python test_photos.py
       - name: Batch
-        if: (github.event_name == 'workflow_dispatch' && (inputs.mode == 'batch' || inputs.mode == 'maps' || inputs.mode == 'fill' || inputs.mode == 'sizes' || inputs.mode == 'approve-full')) || github.event_name == 'push'
+        if: (github.event_name == 'workflow_dispatch' && (inputs.mode == 'batch' || inputs.mode == 'maps' || inputs.mode == 'fill' || inputs.mode == 'sizes' || inputs.mode == 'approve-full' || inputs.mode == 'approve-all' || inputs.mode == 'fix')) || github.event_name == 'push'
         env: { IN_HANDLES: "${{ inputs.handles }}", IN_MODE: "${{ inputs.mode }}", PHOTO_HINTS: "${{ inputs.hints }}" }
         run: |
           # batch.txt: one handle per line, # lines ignored; a line "mode: maps" redraws only the origin maps
@@ -50,7 +50,7 @@ jobs:
         if: github.event_name == 'schedule' && github.event.schedule == '41 9 * * 1'
         run: python run.py check
       - name: Report
-        if: github.event_name == 'workflow_dispatch' && (inputs.mode == 'check' || inputs.mode == 'report')
+        if: github.event_name == 'workflow_dispatch' && (inputs.mode == 'check' || inputs.mode == 'report' || inputs.mode == 'dump')
         run: python run.py ${{ inputs.mode }}
       - uses: actions/upload-artifact@v4
         if: github.event_name == 'workflow_dispatch' && inputs.mode == 'report'

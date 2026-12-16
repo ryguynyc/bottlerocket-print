@@ -1,0 +1,579 @@
+{
+ "heineken-0-0-6-pack": {
+  "note": "photos showed a Heineken race car; bottle from heineken.com (US Heineken 0.0 page)",
+  "bottle": {
+   "url": "https://www.heineken.com/media/yvnpxvvb/heineken_0-0.jpg",
+   "crop_src": [
+    544,
+    0,
+    768,
+    768
+   ]
+  },
+  "front": {
+   "crop": [
+    640,
+    930,
+    1360,
+    1650
+   ]
+  }
+ },
+ "three-spirit-blurred-vines-spark": {
+  "note": "bottle photo showed the Sharp bottle; maker's own transparent Spark photo (us.threespiritdrinks.com/products/blurred-vines-spark)",
+  "bottle": {
+   "url": "https://cdn.shopify.com/s/files/1/0520/8434/2965/files/Spark_Transparent_NEW_09.26.png?v=1790614096&width=2400"
+  },
+  "front": {
+   "crop": [
+    690,
+    1170,
+    1310,
+    1790
+   ]
+  }
+ },
+ "seraphim-cassia": {
+  "note": "cut-out had a white ghost under the jar; same maker photo with the ghost cropped off; back slot held a marketing graphic",
+  "bottle": {
+   "file": "fixes/seraphim-cassia-bottle-source.png"
+  },
+  "back": "remove"
+ },
+ "feral-no-1-white-hop-szechuan-pepper": {
+  "note": "bottle had vanished in the cut-out; maker photo feral-drinks.com NUM-1-SFONDO (glass behind it masked out) + maker back label NUM1-RETRO",
+  "bottle": {
+   "file": "fixes/feral-no-1-bottle-source.png"
+  },
+  "front": {
+   "crop": [
+    630,
+    1050,
+    1330,
+    1750
+   ]
+  },
+  "back": {
+   "url": "https://cdn.shopify.com/s/files/1/0672/0071/3011/files/NUM1-RETRO.jpg?v=1776326142"
+  }
+ },
+ "feral-no-4-red-lavender-juniper": {
+  "note": "tiny 91px photo and a speck for a front label; maker photo feral-drinks.com NUM-4-SFONDO (glass masked out) + maker back label N4-RETRO",
+  "bottle": {
+   "file": "fixes/feral-no-4-bottle-source.png"
+  },
+  "front": {
+   "crop": [
+    630,
+    1050,
+    1330,
+    1750
+   ]
+  },
+  "back": {
+   "url": "https://cdn.shopify.com/s/files/1/0672/0071/3011/files/20260219_N4-NONBIO-RETRO.jpg?v=1780492744"
+  }
+ },
+ "parch-spirits-prickly-paloma-4-pack": {
+  "note": "back label photo was a solid black image",
+  "back": "remove"
+ },
+ "parch-spirits-spiced-pinarita-4-pack": {
+  "note": "back label photo was a solid black image; front label close-up cut off the name; re-cropped by hand from the bottle photo",
+  "back": "remove",
+  "front": {
+   "crop": [
+    500,
+    500,
+    1500,
+    1500
+   ]
+  }
+ },
+ "the-pathfinder-espresso-tonic-4-pack": {
+  "note": "map showed Washington DC, origin is Washington State",
+  "map": true
+ },
+ "the-pathfinder-negroni-4-pack": {
+  "note": "map showed Washington DC, origin is Washington State",
+  "map": true
+ },
+ "ish-mojito": {
+  "note": "Denmark map was blocky; redrawn from the detailed outline",
+  "map": true
+ },
+ "feragaia": {
+  "front": {
+   "crop": [
+    350,
+    650,
+    1650,
+    1950
+   ]
+  },
+  "note": "front label close-up cut off the name; re-cropped by hand from the bottle photo"
+ },
+ "goodvines-black-label-sauvignon-blanc": {
+  "note": "bottle photo had a grey background; same photo cut out onto white",
+  "bottle": {
+   "url": "https://cdn.shopify.com/s/files/1/1011/8502/8400/files/std-goodvines-black-label-sauvignon-blanc-bottle.jpg"
+  },
+  "front": {
+   "crop": [
+    680,
+    1300,
+    1320,
+    1940
+   ]
+  }
+ },
+ "aplos-mandora-negroni-4-pack": {
+  "front": {
+   "crop": [
+    500,
+    900,
+    1500,
+    1900
+   ]
+  },
+  "note": "front label close-up cut off the name; re-cropped by hand from the bottle photo"
+ },
+ "aplos-ume-spritz-4-pack": {
+  "front": {
+   "crop": [
+    500,
+    900,
+    1500,
+    1900
+   ]
+  },
+  "note": "front label close-up cut off the name; re-cropped by hand from the bottle photo"
+ },
+ "acala-rose-sparkling-tea": {
+  "front": {
+   "crop": [
+    700,
+    1050,
+    1450,
+    1800
+   ]
+  },
+  "note": "front label close-up cut off the name; re-cropped by hand from the bottle photo"
+ },
+ "acala-white-sparkling-tea": {
+  "front": {
+   "crop": [
+    700,
+    1050,
+    1450,
+    1800
+   ]
+  },
+  "note": "front label close-up cut off the name; re-cropped by hand from the bottle photo"
+ },
+ "acala-red-sparkling-tea": {
+  "front": {
+   "crop": [
+    700,
+    1050,
+    1450,
+    1800
+   ]
+  },
+  "note": "front label close-up cut off the name; re-cropped by hand from the bottle photo"
+ },
+ "free-spirits-the-spirit-of-bourbon": {
+  "front": {
+   "crop": [
+    550,
+    850,
+    1450,
+    1750
+   ]
+  },
+  "note": "front label close-up cut off the name; re-cropped by hand from the bottle photo"
+ },
+ "free-spirits-the-spirit-of-gin": {
+  "front": {
+   "crop": [
+    550,
+    720,
+    1450,
+    1620
+   ]
+  },
+  "note": "front label close-up cut off the name; re-cropped by hand from the bottle photo"
+ },
+ "free-spirits-the-spirit-of-aperitivo-milano": {
+  "front": {
+   "crop": [
+    550,
+    720,
+    1450,
+    1620
+   ]
+  },
+  "note": "front label close-up cut off the name; re-cropped by hand from the bottle photo"
+ },
+ "free-spirits-the-spirit-of-vermouth-rosso": {
+  "front": {
+   "crop": [
+    550,
+    720,
+    1450,
+    1620
+   ]
+  },
+  "note": "front label close-up cut off the name; re-cropped by hand from the bottle photo"
+ },
+ "parch-spirits-desert-margarita-4-pack": {
+  "front": {
+   "crop": [
+    500,
+    450,
+    1500,
+    1450
+   ]
+  },
+  "note": "front label close-up cut off the name; re-cropped by hand from the bottle photo"
+ },
+ "ghia-le-spritz-lime-salt-na-aperitif-4-pack": {
+  "front": {
+   "crop": [
+    500,
+    450,
+    1500,
+    1450
+   ]
+  },
+  "note": "front label close-up cut off the name; re-cropped by hand from the bottle photo"
+ },
+ "ghia-le-spritz": {
+  "front": {
+   "crop": [
+    500,
+    450,
+    1500,
+    1450
+   ]
+  },
+  "note": "front label close-up cut off the name; re-cropped by hand from the bottle photo"
+ },
+ "thomson-and-scott-noughty-rouge": {
+  "front": {
+   "crop": [
+    690,
+    850,
+    1310,
+    1470
+   ]
+  },
+  "note": "front label close-up cut off the name; re-cropped by hand from the bottle photo"
+ },
+ "three-spirit-livener": {
+  "front": {
+   "crop": [
+    550,
+    780,
+    1450,
+    1680
+   ]
+  },
+  "note": "front label close-up cut off the name; re-cropped by hand from the bottle photo"
+ },
+ "three-spirit-social": {
+  "front": {
+   "crop": [
+    550,
+    780,
+    1450,
+    1680
+   ]
+  },
+  "note": "front label close-up cut off the name; re-cropped by hand from the bottle photo"
+ },
+ "three-spirit-nightcap": {
+  "front": {
+   "crop": [
+    550,
+    800,
+    1450,
+    1700
+   ]
+  },
+  "note": "front label close-up cut off the name; re-cropped by hand from the bottle photo"
+ },
+ "domo-zero-proof-elixir-spicy-waternelon-margarita-4-pack": {
+  "front": {
+   "crop": [
+    550,
+    250,
+    1450,
+    1150
+   ]
+  },
+  "note": "front label close-up cut off the name; re-cropped by hand from the bottle photo"
+ },
+ "domo-zero-proof-elixir-scrumptious-berry-bramble-4-pack": {
+  "front": {
+   "crop": [
+    550,
+    250,
+    1450,
+    1150
+   ]
+  },
+  "note": "front label close-up cut off the name; re-cropped by hand from the bottle photo"
+ },
+ "domo-zero-proof-elixir-ginger-miso-mule-4-pack": {
+  "front": {
+   "crop": [
+    550,
+    250,
+    1450,
+    1150
+   ]
+  },
+  "note": "front label close-up cut off the name; re-cropped by hand from the bottle photo"
+ },
+ "shwung-spuh-man-tay": {
+  "front": {
+   "crop": [
+    650,
+    1150,
+    1350,
+    1850
+   ]
+  },
+  "note": "front label close-up cut off the name; re-cropped by hand from the bottle photo; back slot held a styled bottle shot",
+  "back": "remove"
+ },
+ "shwung-or-anj": {
+  "front": {
+   "crop": [
+    700,
+    1070,
+    1300,
+    1670
+   ]
+  },
+  "note": "front label close-up cut off the name; re-cropped by hand from the bottle photo; back slot held a styled bottle shot",
+  "back": "remove"
+ },
+ "shwung-vehr-mut-ros-soh": {
+  "front": {
+   "crop": [
+    650,
+    1100,
+    1350,
+    1800
+   ]
+  },
+  "note": "front label close-up cut off the name; re-cropped by hand from the bottle photo; back slot held a styled bottle shot",
+  "back": "remove"
+ },
+ "sensori-connect-cucumber-raspberry": {
+  "front": {
+   "crop": [
+    280,
+    280,
+    1720,
+    1720
+   ]
+  },
+  "note": "front label close-up cut off the name; re-cropped by hand from the bottle photo"
+ },
+ "voss-still-500ml-6-pack": {
+  "front": {
+   "crop": [
+    520,
+    520,
+    1580,
+    1580
+   ]
+  },
+  "note": "front label close-up cut off the name; re-cropped by hand from the bottle photo"
+ },
+ "san-pellegrino-sparkling-1-liter": {
+  "front": {
+   "crop": [
+    580,
+    1060,
+    1420,
+    1900
+   ]
+  },
+  "note": "front label close-up cut off the name; re-cropped by hand from the bottle photo"
+ },
+ "gruvi-sangria-4-pack": {
+  "front": {
+   "crop": [
+    550,
+    1050,
+    1450,
+    1950
+   ]
+  },
+  "note": "front label close-up cut off the name; re-cropped by hand from the bottle photo"
+ },
+ "plus-minus-prosecco": {
+  "front": {
+   "crop": [
+    720,
+    1180,
+    1280,
+    1740
+   ]
+  },
+  "note": "front label close-up cut off the name; re-cropped by hand from the bottle photo; back slot held the bottle again",
+  "back": "remove"
+ },
+ "valckenburg-riesling-zero": {
+  "note": "front label close-up cut off the name; re-cropped by hand from the bottle photo; bottle photo showed two bottles (Riesling + sparkling); Riesling bottle cropped out",
+  "bottle": {
+   "url": "https://cdn.shopify.com/s/files/1/1011/8502/8400/files/std-valckenburg-riesling-zero-bottle.jpg",
+   "crop_src": [
+    470,
+    110,
+    870,
+    1880
+   ]
+  },
+  "front": {
+   "crop": [
+    690,
+    1220,
+    1310,
+    1840
+   ]
+  }
+ },
+ "cul-sec-souris-sous-la-rhubarbe": {
+  "back": "remove",
+  "note": "back slot held a made-up INGREDIENTS text card"
+ },
+ "cul-sec-rouge-en-voiture": {
+  "back": "remove",
+  "note": "back slot held an angled bottle shot"
+ },
+ "sensori-play-blood-orange-habanero": {
+  "back": "remove",
+  "note": "back slot held a promo shot; bottle photo not a white square; same maker can re-squared",
+  "bottle": {
+   "url": "https://cdn.shopify.com/s/files/1/1011/8502/8400/files/play-blood-orange-habanero-e53cfcfc0f014b93.png"
+  },
+  "map": true,
+  "front": {
+   "crop": [
+    300,
+    330,
+    1700,
+    1730
+   ]
+  }
+ },
+ "de-soi-tres-ros-4-pack": {
+  "back": "remove",
+  "note": "back slot held a promo graphic"
+ },
+ "de-soi-spritz-italiano-4-pack": {
+  "back": "remove",
+  "note": "back slot held a promo graphic"
+ },
+ "roses-grenadine": {
+  "back": "remove",
+  "note": "back slot held two front-facing bottles"
+ },
+ "kava-haven": {
+  "back": "remove",
+  "note": "back slot held a marketing graphic"
+ },
+ "el-guapo-ginger-syrup": {
+  "back": "remove",
+  "note": "back slot held the front label again"
+ },
+ "zeronero-red": {
+  "back": "remove",
+  "note": "back slot held the whole bottle again"
+ },
+ "fever-tree-mediterranean-tonic": {
+  "back": "remove",
+  "note": "back slot held a made-up INGREDIENTS text strip; bottle photo was cut off; maker bottle from fever-tree.com product page",
+  "bottle": {
+   "url": "https://fever-tree.s3.eu-west-1.amazonaws.com/images/4924ca8a-f0e0-4410-af6e-f283b2e2edd3.png"
+  },
+  "front": {
+   "crop": [
+    630,
+    1080,
+    1390,
+    1840
+   ]
+  }
+ },
+ "bark-bitter-novara": {
+  "back": "remove",
+  "note": "back slot held a lifestyle photo"
+ },
+ "brooklyn-brewery-n-a-brooklyn-original-classic-amber-6-pack": {
+  "back": "remove",
+  "note": "back slot held a carton shot"
+ },
+ "gruvi-red-blend-4-pack": {
+  "note": "bottle photo showed cans and a glass; earlier single-can cut-out from the backup",
+  "bottle": {
+   "url": "https://cdn.shopify.com/s/files/1/1011/8502/8400/files/red-blend-4-pack-f769e0c522f4043c-seg2.png"
+  },
+  "map": true,
+  "front": {
+   "crop": [
+    580,
+    1000,
+    1420,
+    1840
+   ]
+  }
+ },
+ "the-pathfinder-hemp-root-n-a-spirit": {
+  "note": "bottle photo was label art only; maker bottle photo drinkthepathfinder.com (pathfinderbottlespritzsmall), cut out",
+  "bottle": {
+   "url": "https://cdn.shopify.com/s/files/1/0559/0355/1643/files/pathfinderbottlespritzsmall.jpg?v=1759164258",
+   "crop_src": [
+    150,
+    100,
+    500,
+    880
+   ]
+  },
+  "map": true,
+  "front": {
+   "crop": [
+    600,
+    780,
+    1400,
+    1580
+   ]
+  }
+ },
+ "tilden-lacewing": {
+  "note": "bottle photo not a white square; same maker bottle re-squared",
+  "bottle": {
+   "url": "https://cdn.shopify.com/s/files/1/1011/8502/8400/files/lacewing-1010d9a9a845a619-seg-fine.png"
+  },
+  "map": true
+ },
+ "athletic-brewing-co-upside-down-0-5-golden-ale": {
+  "note": "can cut-out had bites taken out (award badges on the maker photo); maker can photo athleticbrewing.com/products/upside-dawn with the badges painted out by hand",
+  "bottle": {
+   "file": "fixes/athletic-upside-dawn-bottle-source.png"
+  },
+  "front": {
+   "crop": [
+    600,
+    700,
+    1300,
+    1400
+   ]
+  }
+ }
+}

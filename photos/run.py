@@ -2,6 +2,7 @@
 
   python photos/run.py batch HANDLE [HANDLE ...]   make the 3 standard photos for these products into the review queue
   python photos/run.py new                         same, for products created in the last 3 hours without photos in review
+  python photos/run.py fix [HANDLE ...]           hand-checked fixes from fixes.json into the review queue
   python photos/run.py check                       weekly: tag products whose gallery is off-standard "Needs photos"
 
 Nothing goes live here. Each product gets brdry.photo_review (json) + the "photo-review" tag; staff approve in the admin
@@ -284,6 +285,86 @@ def process(p):
     return review
 
 
+def fix(p, spec):
+    """Hand-checked fixes from fixes.json (one product): only the slots named there go into the review.
+    bottle: {"url"|"file": source, "crop_src": [x0,y0,x1,y1] in source pixels (optional)}; a source without a clear
+            background is cut out first. front: {"crop": [x0,y0,x1,y1]} on the 2000 bottle photo (the new one, else
+            the product's current one), or {"url"|"file"} of a label close-up. back: "remove" or {"url"|"file"} of a
+            real back-label photo. map: true redraws the origin map. Nothing goes live until it's approved."""
+    import base64
+    today = dt.date.today().isoformat()
+    flags, items = [f"hand-checked fix ({today}): {spec.get('note', '')}".strip(": ")], {}
+
+    def source(s):
+        if "file" in s:
+            path = os.path.join(os.path.dirname(os.path.abspath(__file__)), s["file"])
+            return Image.open(path), s["file"]
+        return load(s["url"]), s["url"]
+
+    bottle_img = None
+    if spec.get("bottle"):
+        src, where = source(spec["bottle"])
+        if spec["bottle"].get("crop_src"):
+            src = src.crop(tuple(spec["bottle"]["crop_src"]))
+        if C.has_clear_background(src):
+            cut = src.convert("RGBA")
+        else:
+            b = io.BytesIO()
+            src.convert("RGB").save(b, "PNG")
+            cut = load(S.cutout("data:image/png;base64," + base64.b64encode(b.getvalue()).decode())).convert("RGBA")
+            if cut.size != src.size:
+                cut = cut.resize(src.size, Image.LANCZOS)
+        bottle_img, info = C.bottle_slot(cut, 1.6 if re.search(r"\bpack\b", p["title"], re.I) else 0.8)
+        items["bottle"] = {"img": bottle_img, "src": where, "rotated": info["rotated"]}
+    front = spec.get("front")
+    if front:
+        if "crop" in front:
+            base = bottle_img
+            if base is None:
+                cur = next((m for m in p["media"] if role(m["alt"]) == "bottle photo"), None)
+                if not cur:
+                    raise RuntimeError("no bottle photo to crop the front label from")
+                base = C.flat(load(cur["image"]["url"]))
+            x0, y0, x1, y1 = front["crop"]
+            items["front"] = {"img": C.front_slot_from_window(base, (x0, y0, x0 + max(x1 - x0, y1 - y0), y0 + max(x1 - x0, y1 - y0))),
+                              "src": "cropped from the bottle photo", "how": "label crop chosen by hand"}
+        else:
+            im, where = source(front)
+            items["front"] = {"img": C.front_slot_from_closeup(im), "src": where, "how": "label close-up photo"}
+    remove = []
+    back = spec.get("back")
+    if back == "remove":
+        remove.append("back")
+        flags.append("back label photo will be taken off on approve (it isn't a usable back-label photo)")
+    elif back:
+        im, where = source(back)
+        items["back"] = {"img": C.back_slot(im), "src": where, "kind": "photo"}
+    if spec.get("map"):
+        slot, why = draw_map_slot(p)
+        if not slot:
+            raise RuntimeError(f"no map: {why}")
+        items["map"] = slot
+        flags.append(slot["note"])
+    review = {"version": 1, "created": dt.datetime.utcnow().isoformat(timespec="seconds") + "Z", "slots": {}, "flags": flags}
+    for key, alt in SLOTS:
+        it = items.get(key)
+        if not it:
+            continue
+        f = S.upload_jpg(jpg(it["img"]), f"std-{p['handle']}-{key}.jpg", f"{p['title']} – {alt}")
+        slot = {"file_id": f["id"], "url": f["url"], "kept": False, "source": it["src"]}
+        if key == "bottle":
+            slot["rotated"] = it["rotated"]
+        if key == "front":
+            slot["how"] = it["how"]
+        if "kind" in it:
+            slot["kind"] = it["kind"]
+        review["slots"][key] = slot
+    if remove:
+        review["remove"] = remove
+    S.set_review(p["id"], review)
+    return review
+
+
 def draw_map_slot(p):
     """(slot, None) or (None, reason). The map in the one store style (maps.py), in the product's category colour."""
     try:
@@ -359,13 +440,14 @@ def approve(p):
     """Same as the admin "Approve photos" action (extensions/photo-review/src/photoReview.js): back up the old photos,
     swap in the reviewed ones, order the gallery, clear the review."""
     review = json.loads(p["mf"].get("photo_review") or "null")
-    if not review or not review.get("slots"):
+    if not review or not (review.get("slots") or review.get("remove")):
         raise RuntimeError("no photos waiting for review")
     alt_of = dict(SLOTS)
     slots = list(review["slots"]) + list(review.get("remove", []))
     old = [m for m in p["media"] if role(m["alt"]) in {alt_of[k] for k in slots}]
     sets = [{"ownerId": p["id"], "namespace": "brdry", "key": "photo_backup", "type": "json",
-             "value": json.dumps({"date": dt.datetime.utcnow().isoformat() + "Z", "media": [{"id": m["id"], "alt": m["alt"], "url": m["image"]["url"]} for m in old]})}]
+             "value": json.dumps({"date": dt.datetime.utcnow().isoformat() + "Z", "media": [{"id": m["id"], "alt": m["alt"], "url": m["image"]["url"]} for m in old],
+                                 "earlier": json.loads(p["mf"].get("photo_backup") or "null")})}]
     back = review["slots"].get("panel") or (review["slots"].get("back") if review["slots"].get("back", {}).get("kind") == "panel" else None)
     if back:
         sets.append({"ownerId": p["id"], "namespace": "brdry", "key": "back_label_source", "type": "json",
@@ -410,6 +492,13 @@ def main():
         return weekly_check()
     if mode == "report":
         return weekly_check(report=True)
+    if mode == "dump":
+        # Read-only: every product waiting in Photo review, as JSON lines in the log (for a review sheet outside the admin).
+        for p in S.products("tag:photo-review", all_pages=True):
+            print("DUMP " + json.dumps({"id": p["id"], "handle": p["handle"], "title": p["title"],
+                                        "review": json.loads(p["mf"].get("photo_review") or "null"),
+                                        "media": [{"alt": m["alt"], "url": m["image"]["url"]} for m in p["media"]]}))
+        return
     if mode == "new":
         since = (dt.datetime.utcnow() - dt.timedelta(hours=3)).strftime("%Y-%m-%dT%H:%M:%SZ")
         # Products made in the last 20 minutes are usually still being generated (Save adds photos-queue): wait for that.
@@ -427,6 +516,23 @@ def main():
         if only:
             items = [p for p in items if p["handle"] in only]
         print(f"::notice title=approve-full::{len(items)} products with a full set")
+    elif mode == "approve-all":
+        # RyanG's go-ahead: approve every waiting review, full set or not (same steps as the admin action).
+        items = S.products("tag:photo-review", all_pages=True)
+        print(f"::notice title=approve-all::{len(items)} products waiting")
+    elif mode == "fix":
+        # Hand-checked fixes (fixes.json); handles given = only those, else every product listed there.
+        with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "fixes.json")) as fh:
+            FIXES = json.load(fh)
+        only = [h.strip() for a in sys.argv[2:] for h in a.replace(",", " ").split() if h.strip()] or list(FIXES)
+        items = []
+        for h in only:
+            found = S.products(f"handle:{h}")
+            if found and h in FIXES:
+                found[0]["fix"] = FIXES[h]
+                items.append(found[0])
+            else:
+                print(f"::warning::No product or no fix for {h}")
     elif mode == "sizes":
         i, n = (int(x) for x in (sys.argv[2] if len(sys.argv) > 2 else "0/1").split("/"))
         todo = sorted(S.products("status:active", all_pages=True), key=lambda p: p["handle"])
@@ -467,7 +573,7 @@ def main():
         try:
             if "photos-queue" in p["tags"]:
                 S.set_tag(p["id"], "photos-queue", False)  # first, so the schedule doesn't start the same product again
-            r = maps_only(p) if mode == "maps" else sizes_only(p) if mode == "sizes" else approve(p) if mode == "approve-full" else process(p)
+            r = fix(p, p["fix"]) if mode == "fix" else maps_only(p) if mode == "maps" else sizes_only(p) if mode == "sizes" else approve(p) if mode in ("approve-full", "approve-all") else process(p)
             got = ", ".join(r["slots"].keys()) or "nothing"
             line = f"{p['title']}: {got}" + (f" | {'; '.join(r['flags'])}" if r["flags"] else "")
             print(f"::notice title={p['handle']}::{line[:900]}")

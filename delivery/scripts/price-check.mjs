@@ -76,7 +76,7 @@ for (const [svc, def] of Object.entries(table.services)) {
       }
       if (!worst) continue;
       const cur = def.prices[zone][key];
-      const need = Math.ceil(worst * (1 + table.cushion));
+      const need = Math.ceil(worst * (1 + table.cushion)) + (table.buffer?.[key] || 0);
       const tag = `${def.name} zone ${zone.slice(1)} ${LABEL[key]}`;
       rows.push(`| ${def.name} | ${zone.slice(1)} | ${LABEL[key]} | $${worst.toFixed(2)} (${where}) | $${cur ?? "-"} | $${need} |`);
       if (cur == null || need > cur) { raised.push(`${tag}: $${cur ?? "-"} -> $${need} (UPS $${worst.toFixed(2)} to ${where})`); def.prices[zone][key] = need; }
@@ -92,7 +92,7 @@ const report = [
   raised.length ? `**Raised (live after the automatic deploy):**\n${raised.map((x) => `- ${x}`).join("\n")}` : "No price went up.",
   lower.length ? `**Lowered (live after the automatic deploy):**\n${lower.map((x) => `- ${x}`).join("\n")}` : "",
   missing.length ? `**Warning: Shopify gave no UPS Ground quote for:**\n${missing.map((x) => `- ${x}`).join("\n")}` : "",
-  [`| Service | Zone | Box | Highest UPS quote | Our price | New price |`, "|---|---|---|---|---|---|", ...rows].join("\n"),
+  [`| Service | Zone | Box | Highest UPS quote | Our price | New price (quote + buffer) |`, "|---|---|---|---|---|---|", ...rows].join("\n"),
 ].filter(Boolean).join("\n\n");
 fs.writeFileSync("report.md", report + "\n");
 console.log(report);

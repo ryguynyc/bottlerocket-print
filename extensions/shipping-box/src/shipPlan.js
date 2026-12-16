@@ -37,6 +37,10 @@ export function billedLb(type, lb) {
   const [l, w, h] = PACKAGES[type].dims;
   return Math.max(Math.ceil(lb), Math.ceil((l * w * h) / 139));
 }
+// Per-box buffer added to checkout prices (RyanG, Dec 16 2026): $5 large boxes, $2 small ones.
+// Keep in step with "buffer" in delivery/src/prices.json.
+export const BUFFER = {'Shipper – 1 bottle': 2, 'Shipper – 2 bottle': 2, 'Shipper – 3 bottle': 2, 'Shipper – 4 bottle': 5,
+  'Shipper – 6 bottle': 5, 'Shipper – 12 bottle': 5, 'Small items box – up to 6': 2, 'Small items box – up to 24': 5};
 export const probeQty = (billed) => Math.max(1, Math.round((billed - 1.5) / 0.5));
 export const SERVICE_TITLE = {ground: /UPS\W*Ground/i, '2day': /2nd\W*Day/i};
 

@@ -2,7 +2,7 @@ import '@shopify/ui-extensions/preact';
 import {render} from 'preact';
 import {useEffect, useState} from 'preact/hooks';
 import {planBoxes, toPounds} from './packing.js';
-import {PACKAGES, SERVICES, paidPlan, PROBE_VARIANT, billedLb, probeQty, SERVICE_TITLE, itemsOf, isOpen, planShipments, lbOf, splitsFor, wantOf, matchShipments, labelInput} from './shipPlan.js';
+import {PACKAGES, SERVICES, paidPlan, PROBE_VARIANT, billedLb, probeQty, SERVICE_TITLE, BUFFER, itemsOf, isOpen, planShipments, lbOf, splitsFor, wantOf, matchShipments, labelInput} from './shipPlan.js';
 
 export default async () => {
   render(<Block />, document.body);
@@ -166,7 +166,7 @@ function Block() {
         for (const t of todo) boxes.push({type: t.type, lb: t.lb, cost: await quoteBox(data.shippingAddress, t.type, t.lb, service)});
         const total = boxes.every((b) => b.cost != null) ? Math.round(boxes.reduce((s, b) => s + b.cost, 0) * 100) / 100 : null;
         await admin(SAVE, {m: [{ownerId: orderId, namespace: '$app', key: 'label_cost', type: 'json',
-          value: JSON.stringify({service, total, paid: Number(charged?.amount || 0), boxes, at: new Date().toISOString()})}]});
+          value: JSON.stringify({service, total, paid: Number(charged?.amount || 0), buffer: boxes.reduce((s, b) => s + (BUFFER[b.type] || 0), 0), boxes, at: new Date().toISOString()})}]});
       } catch (e) { /* the labels are bought; the cost note is a nice-to-have */ }
       setStep('done');
       setDraft(null);
@@ -222,7 +222,7 @@ function Block() {
           <s-banner tone="info">
             <s-stack direction="block" gap="small">
               <s-text>Buy {n} {svcName} label{n === 1 ? '' : 's'} with Shopify Shipping, one per box above? The cost goes on your Shopify bill and the customer gets tracking by email.</s-text>
-              <s-text type="strong">{!est ? 'Getting the UPS price…' : est.total == null ? 'UPS gave no price for these boxes; check the cost in Orders > Shipping labels.' : `UPS charges about $${est.total.toFixed(2)} for ${n === 1 ? 'this label' : 'these labels'}. The customer paid ${money(charged) || '$0.00'}.`}</s-text>
+              <s-text type="strong">{!est ? 'Getting the UPS price…' : est.total == null ? 'UPS gave no price for these boxes; check the cost in Orders > Shipping labels.' : (() => { const paid = Number(charged?.amount || 0), d = paid - est.total; return `UPS charges about $${est.total.toFixed(2)} for ${n === 1 ? 'this label' : 'these labels'}. The customer paid $${paid.toFixed(2)}: ${d >= 0 ? '+' : '-'}$${Math.abs(d).toFixed(2)} for us (buffer $${filled.reduce((s, b) => s + (BUFFER[b.type] || 0), 0)}).`; })()}</s-text>
               <s-stack direction="inline" gap="small">
                 <s-button variant="primary" onClick={shipAll}>Buy {n} label{n === 1 ? '' : 's'}</s-button>
                 <s-button onClick={() => setStep('plan')}>Cancel</s-button>
@@ -270,7 +270,8 @@ function Block() {
           const paid = Number(charged?.amount || 0);
           if (!lc || lc.total == null) return <s-text color="subdued">Customer paid {money(charged) || '$0.00'} for shipping{method ? ` (${method})` : ''}. Label costs are in Orders &gt; Shipping labels.</s-text>;
           const diff = paid - lc.total;
-          return <s-badge tone={diff < 0 ? 'critical' : 'info'}>{`Customer paid $${paid.toFixed(2)} · labels cost about $${lc.total.toFixed(2)} · ${diff < 0 ? `short $${(-diff).toFixed(2)}` : `$${diff.toFixed(2)} over`}`}</s-badge>;
+          const buf = lc.buffer ?? (lc.boxes || []).reduce((s, b) => s + (BUFFER[b.type] || 0), 0);
+          return <s-badge tone={diff < 0 ? 'critical' : 'success'}>{`Customer paid $${paid.toFixed(2)} · labels cost about $${lc.total.toFixed(2)} · ${diff >= 0 ? '+' : '-'}$${Math.abs(diff).toFixed(2)} for us${buf ? ` (buffer $${buf})` : ''}`}</s-badge>;
         })()}
       </s-stack>
     </s-admin-block>

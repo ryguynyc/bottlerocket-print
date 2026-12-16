@@ -1,0 +1,13 @@
+api_version = "2026-07"
+
+[[extensions]]
+name = "Gift note"
+handle = "gift-note"
+type = "ui_extension"
+
+# Order page Print menu: prints the shopper's gift note (cart attributes Gift to / Gift from /
+# Gift note, set in the storefront cart) on a 4" x 6" card. The card is drawn by docs/gift-note.html
+# (GitHub Pages), like the shelf labels.
+[[extensions.targeting]]
+module = "./src/PrintActionExtension.jsx"
+target = "admin.order-details.print-action.render"

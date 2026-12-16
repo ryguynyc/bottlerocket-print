@@ -1,7 +1,7 @@
 // Weekly price check (RyanG, Dec 15 2026). Asks Shopify for its own UPS Ground quotes (the label
 // prices we pay in Shopify Shipping) for every box size to the priciest addresses in each region,
-// using a draft-order calculation (nothing is saved). Any price below quote + cushion is raised in
-// src/prices.json; prices that could go down are only suggested. Writes report.md for the email.
+// using a draft-order calculation (nothing is saved). Every price is set to the highest quote +
+// cushion (up or down) in src/prices.json, so the table follows real UPS pricing. Writes report.md for the email.
 import fs from "node:fs";
 
 const SHOP = process.env.SHOP;
@@ -45,10 +45,10 @@ const raised = [], lower = [], missing = [];
 const rows = [];
 for (const [region, addrs] of Object.entries(table.probes.addresses)) {
   for (const [key, lb] of Object.entries(table.probes.billedLb)) {
-    let worst = 0, where = "";
+    let worst = 0, where = "", gaps = 0;
     for (const a of addrs) {
       const q = await ground(lb, a);
-      if (q == null) { missing.push(`${region} ${LABEL[key]} to ${a.city}`); continue; }
+      if (q == null) { missing.push(`${region} ${LABEL[key]} to ${a.city}`); gaps++; continue; }
       if (q > worst) { worst = q; where = a.city; }
     }
     if (!worst) continue;
@@ -56,21 +56,21 @@ for (const [region, addrs] of Object.entries(table.probes.addresses)) {
     const need = Math.ceil(worst * (1 + table.cushion));
     rows.push(`| ${region} | ${LABEL[key]} | $${worst.toFixed(2)} (${where}) | $${cur} | $${need} |`);
     if (need > cur) { raised.push(`${region} ${LABEL[key]}: $${cur} -> $${need} (UPS Ground $${worst.toFixed(2)} to ${where})`); table.prices[region][key] = need; }
-    else if (need < cur) lower.push(`${region} ${LABEL[key]}: could go from $${cur} to $${need}`);
+    else if (need < cur && !gaps) { lower.push(`${region} ${LABEL[key]}: $${cur} -> $${need} (UPS Ground $${worst.toFixed(2)} to ${where})`); table.prices[region][key] = need; }
   }
 }
 
 const today = new Date().toISOString().slice(0, 10);
-if (raised.length) { table.version = today; fs.writeFileSync(FILE, JSON.stringify(table, null, 2) + "\n"); }
+if (raised.length || lower.length) { table.version = today; fs.writeFileSync(FILE, JSON.stringify(table, null, 2) + "\n"); }
 const report = [
   `## Shipping price check ${today}`,
-  raised.length ? `**Raised (live after the automatic deploy):**\n${raised.map((x) => `- ${x}`).join("\n")}` : "No price needed raising.",
-  lower.length ? `**Could go down (not changed; edit delivery/src/prices.json if you want):**\n${lower.map((x) => `- ${x}`).join("\n")}` : "",
+  raised.length ? `**Raised (live after the automatic deploy):**\n${raised.map((x) => `- ${x}`).join("\n")}` : "No price went up.",
+  lower.length ? `**Lowered (live after the automatic deploy):**\n${lower.map((x) => `- ${x}`).join("\n")}` : "",
   missing.length ? `**Warning: Shopify gave no UPS Ground quote for:**\n${missing.map((x) => `- ${x}`).join("\n")}` : "",
   [`| Region | Box | Highest UPS Ground quote | Our price | Quote + ${table.cushion * 100}% |`, "|---|---|---|---|---|", ...rows].join("\n"),
 ].filter(Boolean).join("\n\n");
 fs.writeFileSync("report.md", report + "\n");
 console.log(report);
 const out = process.env.GITHUB_OUTPUT;
-if (out) fs.appendFileSync(out, `raised=${raised.length ? "true" : "false"}\nnotify=${raised.length || lower.length || missing.length ? "true" : "false"}\n`);
+if (out) fs.appendFileSync(out, `raised=${raised.length || lower.length ? "true" : "false"}\nnotify=${raised.length || lower.length || missing.length ? "true" : "false"}\n`);
 if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, report + "\n");

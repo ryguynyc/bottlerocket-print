@@ -50,7 +50,7 @@ jobs:
         if: github.event_name == 'schedule' && github.event.schedule == '41 9 * * 1'
         run: python run.py check
       - name: Report
-        if: github.event_name == 'workflow_dispatch' && (inputs.mode == 'check' || inputs.mode == 'report')
+        if: github.event_name == 'workflow_dispatch' && (inputs.mode == 'check' || inputs.mode == 'report' || inputs.mode == 'dump')
         run: python run.py ${{ inputs.mode }}
       - uses: actions/upload-artifact@v4
         if: github.event_name == 'workflow_dispatch' && inputs.mode == 'report'

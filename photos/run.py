@@ -491,6 +491,13 @@ def main():
         return weekly_check()
     if mode == "report":
         return weekly_check(report=True)
+    if mode == "dump":
+        # Read-only: every product waiting in Photo review, as JSON lines in the log (for a review sheet outside the admin).
+        for p in S.products("tag:photo-review", all_pages=True):
+            print("DUMP " + json.dumps({"id": p["id"], "handle": p["handle"], "title": p["title"],
+                                        "review": json.loads(p["mf"].get("photo_review") or "null"),
+                                        "media": [{"alt": m["alt"], "url": m["image"]["url"]} for m in p["media"]]}))
+        return
     if mode == "new":
         since = (dt.datetime.utcnow() - dt.timedelta(hours=3)).strftime("%Y-%m-%dT%H:%M:%SZ")
         # Products made in the last 20 minutes are usually still being generated (Save adds photos-queue): wait for that.

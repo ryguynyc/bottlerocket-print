@@ -1,0 +1,7 @@
+# Static pages for the admin Print actions (shelf labels, gift note): docs/*.html.
+# Served by Cloudflare so Shopify's print preview can frame them (store pages refuse to be framed).
+name = "bottlerocket-pages"
+compatibility_date = "2026-12-01"
+
+[assets]
+directory = "../docs"

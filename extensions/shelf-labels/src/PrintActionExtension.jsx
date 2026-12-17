@@ -2,10 +2,11 @@ import '@shopify/ui-extensions/preact';
 import {render} from 'preact';
 import {useEffect, useState} from 'preact/hooks';
 
-// The printable sheet is drawn by a static page on GitHub Pages (source: /page in this repo).
-// Shopify's print preview can't show storefront pages (they refuse to be framed) or data: URLs.
-const USE_STOREFRONT = false; // store pages refuse to load in the print preview (tested Dec 7)
-const PAGE_URL = 'https://ryguynyc.github.io/bottlerocket-print/labels.html';
+// The printable sheet is drawn by a static page (docs/labels.html, source in /page) served by the
+// Cloudflare Worker "bottlerocket-pages" (page/wrangler.toml, .github/workflows/pages.yml).
+// Shopify's print preview can't show storefront pages (they refuse to be framed) or data: URLs,
+// and GitHub Pages was never switched on, so the preview used to say "Preview unable to load".
+const PAGE_URL = 'https://bottlerocket-pages.ryan-002.workers.dev/labels.html';
 
 export default async () => {
   render(<Extension />, document.body);
@@ -73,20 +74,14 @@ function Extension() {
     const d = new Date();
     const payload = {b: state.base, d: `${d.getMonth() + 1}/${d.getDate()}/${d.getFullYear()}`, o: showOut,
       i: state.rows.map((r) => r.concat(n))};
-    // TEST: try the store's own label page first (Shopify-only). If the preview can't load it,
-    // switch back to PAGE_URL (GitHub Pages).
-    const numIds = ids.map((g) => String(g).split('/').pop()).join(',');
-    src = USE_STOREFRONT
-      ? String(state.base).replace(/\/+$/, '') + '/collections/all?view=labels&ids=' + numIds
-      : PAGE_URL + '#' + b64url(JSON.stringify(payload));
+    src = PAGE_URL + '#' + b64url(JSON.stringify(payload));
   }
   const pages = Math.ceil(labelCount / 16);
-  // Shopify-only route: the store's own label page, opened in a new tab with these products selected.
   const numIds = ids.map((g) => String(g).split('/').pop()).join(',');
   const cardsLink = state.base ? String(state.base).replace(/\/+$/, '') + '/collections/all?view=cards&ids=' + numIds : null;
-  const storeLink = state.base
-    ? String(state.base).replace(/\/+$/, '') + '/collections/all?view=labels&ids=' + ids.map((g) => String(g).split('/').pop()).join(',')
-    : null;
+  // Same sheet in its own tab (has its own Print button). The old store page only knew products
+  // published to the Online Store, so new or unpublished products came up empty there.
+  const storeLink = src;
 
   return (
     <s-admin-print-action src={kind === 'cards' ? null : src}>

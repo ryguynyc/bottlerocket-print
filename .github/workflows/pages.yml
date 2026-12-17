@@ -1,0 +1,33 @@
+name: Print pages (Cloudflare)
+on:
+  push:
+    branches: [main]
+    paths: ["docs/**", "page/**", ".github/workflows/pages.yml"]
+  workflow_dispatch:
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Deploy docs/ as static pages
+        working-directory: page
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ]; then echo "::error::No CLOUDFLARE_API_TOKEN secret."; exit 1; fi
+          CLOUDFLARE_API_TOKEN=$(printf '%s' "$CLOUDFLARE_API_TOKEN" | sed -E 's/^[[:space:]"]*(Bearer[[:space:]]+)?//; s/[[:space:]"]+$//')
+          CLOUDFLARE_ACCOUNT_ID=$(printf '%s' "$CLOUDFLARE_ACCOUNT_ID" | tr -d '[:space:]"')
+          export CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID
+          set -o pipefail
+          npx --yes wrangler@4 deploy 2>&1 | tee deploy.log
+      - name: Check the pages load
+        run: |
+          sleep 5
+          for f in labels.html gift-note.html; do
+            code=$(curl -s -o /dev/null -w '%{http_code}' "https://bottlerocket-pages.ryan-002.workers.dev/$f")
+            echo "::notice::$f -> HTTP $code"
+            [ "$code" = 200 ] || exit 1
+          done

@@ -25,3 +25,14 @@ try {
 document.open();
 document.write(html);
 document.close();
+
+// Opened in its own tab (not inside Shopify's print preview): add a Print button that doesn't print.
+if (window.top === window && /class="sheet"/.test(html)) {
+  const bar = document.createElement('div');
+  bar.innerHTML = '<style>@media print{.br-printbar{display:none!important}}</style>' +
+    '<div class="br-printbar" style="position:fixed;top:12px;right:12px;z-index:9;font:14px -apple-system,Segoe UI,sans-serif;background:#fff;border:1px solid #ccc;border-radius:10px;padding:10px 12px;box-shadow:0 2px 8px rgba(0,0,0,.15)">' +
+    '<button type="button" style="font:inherit;font-weight:600;background:#560E78;color:#fff;border:0;border-radius:8px;padding:8px 16px;cursor:pointer">Print labels</button>' +
+    '<div style="margin-top:6px;color:#555;font-size:12px">Letter, 100%, margins None, Background graphics on</div></div>';
+  document.body.appendChild(bar);
+  bar.querySelector('button').addEventListener('click', () => window.print());
+}

@@ -5,8 +5,8 @@ import {giftFromOrder, cardPayload} from './gift.js';
 
 // Order page > Print > Gift note. Shows the gift note the shopper typed in the cart (editable here
 // for typos, nothing is saved back) and prints it on a card. The card itself is a static page on
-// GitHub Pages (docs/gift-note.html): Shopify's print preview can't frame store pages.
-const PAGE_URL = 'https://ryguynyc.github.io/bottlerocket-print/gift-note.html';
+// Cloudflare Worker "bottlerocket-pages" (docs/gift-note.html): Shopify's print preview can't frame store pages.
+const PAGE_URL = 'https://bottlerocket-pages.ryan-002.workers.dev/gift-note.html';
 
 export default async () => {
   render(<Extension />, document.body);

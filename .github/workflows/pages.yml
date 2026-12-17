@@ -3,6 +3,8 @@ on:
   push:
     branches: [main]
     paths: ["docs/**", "page/**", ".github/workflows/pages.yml"]
+  pull_request:
+    paths: ["page/**", "docs/gift-note.html"]
   workflow_dispatch:
 jobs:
   deploy:
@@ -11,7 +13,11 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
-      - name: Deploy docs/ as static pages
+      - name: Install and test
+        working-directory: page
+        run: npm install --no-audit --no-fund && npm test
+      - name: Deploy the print pages worker
+        if: github.event_name != 'pull_request'
         working-directory: page
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -24,10 +30,11 @@ jobs:
           set -o pipefail
           npx --yes wrangler@4 deploy 2>&1 | tee deploy.log
       - name: Check the pages load
+        if: github.event_name != 'pull_request'
         run: |
           sleep 5
-          for f in labels.html gift-note.html; do
-            code=$(curl -s -o /dev/null -w '%{http_code}' "https://bottlerocket-pages.ryan-002.workers.dev/$f")
-            echo "::notice::$f -> HTTP $code"
-            [ "$code" = 200 ] || exit 1
-          done
+          P=$(printf '%s' '{"b":"https://bottlerocketdry.com","i":[["x","Test","Test Label","Spirits",[],"1","1.00","",1]]}' | base64 -w0 | tr '+/' '-_' | tr -d '=')
+          curl -fsS -D h.txt -o out.html "https://bottlerocket-pages.ryan-002.workers.dev/labels.html?p=$P"
+          grep -qi '^access-control-allow-origin: \*' h.txt || { echo "::error::No CORS header"; exit 1; }
+          grep -q 'class="cell"' out.html || { echo "::error::No label drawn"; exit 1; }
+          echo "::notice::labels.html OK ($(wc -c < out.html) bytes, CORS open)"

@@ -5,7 +5,7 @@ import {giftFromOrder, cardPayload} from './gift.js';
 
 // Order page > Print > Gift note. Shows the gift note the shopper typed in the cart (editable here
 // for typos, nothing is saved back) and prints it on a card. The card itself is a static page on
-// Cloudflare Worker "bottlerocket-pages" (docs/gift-note.html): Shopify's print preview can't frame store pages.
+// Cloudflare Worker "bottlerocket-pages" (page/worker.js): Shopify's print preview needs finished HTML with CORS.
 const PAGE_URL = 'https://bottlerocket-pages.ryan-002.workers.dev/gift-note.html';
 
 export default async () => {
@@ -49,7 +49,7 @@ function Extension() {
 
   const g = state.gift;
   const has = Boolean(to || from || msg);
-  const src = g && has ? PAGE_URL + '#' + b64url(JSON.stringify(cardPayload({to, from, message: msg, order: g.order, wrap: g.wrap, size}))) : null;
+  const src = g && has ? PAGE_URL + '?p=' + b64url(JSON.stringify(cardPayload({to, from, message: msg, order: g.order, wrap: g.wrap, size}))) : null;
 
   return (
     <s-admin-print-action src={src}>

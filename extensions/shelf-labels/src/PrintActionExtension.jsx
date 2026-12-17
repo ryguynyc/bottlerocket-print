@@ -2,10 +2,9 @@ import '@shopify/ui-extensions/preact';
 import {render} from 'preact';
 import {useEffect, useState} from 'preact/hooks';
 
-// The printable sheet is drawn by a static page (docs/labels.html, source in /page) served by the
-// Cloudflare Worker "bottlerocket-pages" (page/wrangler.toml, .github/workflows/pages.yml).
-// Shopify's print preview can't show storefront pages (they refuse to be framed) or data: URLs,
-// and GitHub Pages was never switched on, so the preview used to say "Preview unable to load".
+// The printable sheet is drawn by the Cloudflare Worker "bottlerocket-pages" (page/worker.js,
+// deployed by .github/workflows/pages.yml) from the data in ?p=. Shopify's print preview only shows
+// finished HTML (no scripts) with CORS open, so store pages, data: URLs and script pages all fail.
 const PAGE_URL = 'https://bottlerocket-pages.ryan-002.workers.dev/labels.html';
 
 export default async () => {
@@ -74,14 +73,15 @@ function Extension() {
     const d = new Date();
     const payload = {b: state.base, d: `${d.getMonth() + 1}/${d.getDate()}/${d.getFullYear()}`, o: showOut,
       i: state.rows.map((r) => r.concat(n))};
-    src = PAGE_URL + '#' + b64url(JSON.stringify(payload));
+    src = PAGE_URL + '?p=' + b64url(JSON.stringify(payload));
+    if (src.length > 14000) src = null; // web addresses this long get refused: print in smaller batches
   }
   const pages = Math.ceil(labelCount / 16);
   const numIds = ids.map((g) => String(g).split('/').pop()).join(',');
   const cardsLink = state.base ? String(state.base).replace(/\/+$/, '') + '/collections/all?view=cards&ids=' + numIds : null;
   // Same sheet in its own tab (has its own Print button). The old store page only knew products
   // published to the Online Store, so new or unpublished products came up empty there.
-  const storeLink = src;
+  const storeLink = src ? src + '&tab=1' : null;
 
   return (
     <s-admin-print-action src={kind === 'cards' ? null : src}>
@@ -100,6 +100,9 @@ function Extension() {
         {kind === 'labels' && (<s-stack direction="block" gap="base">
         {state.loading && <s-text>Loading {ids.length} products…</s-text>}
         {state.error && <s-banner tone="critical" heading="Couldn't load the products">{state.error}</s-banner>}
+        {!state.loading && !state.error && !src && state.rows.length > 0 && (
+          <s-banner tone="warning" heading="Too many products at once">Select about 50 products or fewer, then Print again.</s-banner>
+        )}
         {!state.loading && !state.error && (
           <s-text>
             {labelCount} label{labelCount === 1 ? '' : 's'} · {pages} letter page{pages === 1 ? '' : 's'} · 3" × 13/16"

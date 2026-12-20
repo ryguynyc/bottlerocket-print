@@ -41,6 +41,13 @@ jobs:
           git commit -m "Daily price check: update shipping prices"
           git push origin HEAD:main
           gh api -X POST repos/${{ github.repository }}/actions/workflows/delivery.yml/dispatches -f ref=main
+      - name: Update the shipping details Google reads
+        if: github.ref == 'refs/heads/main' && inputs.apply != false
+        env:
+          SHOP: ethc-tyw77f-bp.myshopify.com
+          CLIENT_ID: 880568b87da2bef745603ad19896d3ad
+          CLIENT_SECRET: ${{ secrets.SHOPIFY_CLIENT_SECRET }}
+        run: node scripts/google-shipping-sync.mjs
       - name: Email the report (GitHub issue)
         if: steps.check.outputs.notify == 'true' && inputs.apply != false
         env: { GH_TOKEN: "${{ github.token }}" }

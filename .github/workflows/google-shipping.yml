@@ -25,5 +25,5 @@ jobs:
           SHOP: ethc-tyw77f-bp.myshopify.com
           CLIENT_ID: 880568b87da2bef745603ad19896d3ad
           CLIENT_SECRET: ${{ secrets.SHOPIFY_CLIENT_SECRET }}
-          WRITE: ${{ inputs.write == false && 'false' || 'true' }}
+          WRITE: ${{ github.event_name == 'workflow_dispatch' && inputs.write == false && 'false' || 'true' }}
         run: node scripts/google-shipping-sync.mjs

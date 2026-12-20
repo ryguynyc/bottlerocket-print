@@ -1,0 +1,29 @@
+name: Google shipping details
+# Saves the shipping details Google reads on product pages (shop metafield brdry.google_shipping and
+# product metafield brdry.ship_box) from the live per-box price table. Also runs every morning inside
+# the daily price check. Manual runs can pass write=false to only report.
+on:
+  push:
+    branches: [main, claude/project-thread-5rfgp3]
+    paths: [delivery/src/google-shipping.js, delivery/scripts/google-shipping-sync.mjs, delivery/src/prices.json, delivery/src/zones.json]
+  workflow_dispatch:
+    inputs:
+      write:
+        description: "Save changes (false = report only)"
+        type: boolean
+        default: true
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: delivery } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm test
+      - env:
+          SHOP: ethc-tyw77f-bp.myshopify.com
+          CLIENT_ID: 880568b87da2bef745603ad19896d3ad
+          CLIENT_SECRET: ${{ secrets.SHOPIFY_CLIENT_SECRET }}
+          WRITE: ${{ github.event_name == 'workflow_dispatch' && inputs.write == false && 'false' || 'true' }}
+        run: node scripts/google-shipping-sync.mjs

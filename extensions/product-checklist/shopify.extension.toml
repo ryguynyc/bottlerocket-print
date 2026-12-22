@@ -1,0 +1,12 @@
+api_version = "2026-07"
+
+[[extensions]]
+name = "Product checklist"
+handle = "product-checklist"
+type = "ui_extension"
+
+# The app's own page (Apps > Bottlerocket Print): every product, most sold first, and a workspace
+# per product where staff add videos, brand vlogs, stories, press, recipes, photos and notes.
+[[extensions.targeting]]
+module = "./src/AppHome.jsx"
+target = "admin.app.home.render"

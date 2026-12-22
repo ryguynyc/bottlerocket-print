@@ -15,3 +15,11 @@ Runs the Bottlerocket Dry generator (`dry-generate`) for one product, shows a re
 - Photos: on Save, the chosen bottle photo and back label go to the bridge's `/images` route: background removed with Replicate (BiRefNet), stored in Shopify Files, then squared on white (`pad_color`) and the front label cropped (`crop=region`, boxes from Florence-2 OCR) by Shopify's image CDN. About 0.3¢ per photo. Needs repo secret `REPLICATE_API_TOKEN`.
 - Repo secrets: `GENERATOR_API_KEY` (the engine's `x-api-key`), plus the existing `SHOPIFY_CLIENT_SECRET`, `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`.
 - The app asks for `write_products` and `write_files`; approve it in Shopify admin after the deploy.
+
+## Product checklist (Apps → Bottlerocket Print)
+
+The app's full page: every product, most sold first, with what each one has and still needs, a workspace per product, a traffic ideas board, and the products no longer carried (Shopify's own Archived status, nothing is deleted).
+
+- Extension: `extensions/product-checklist` (target `admin.app.home.render`). Pure logic is in `src/data.js`, all reads and writes in `src/api.js`, where the storage is listed. Run the tests with `node --test extensions/product-checklist/test/data.test.mjs`.
+- It runs with the signed-in staff member's own permissions and needs no scopes beyond the ones the app already has.
+- Sales come from Shopify orders. The app can only read the last 60 days, so older sales are added to a saved total (`$app` `sales_total`) when someone opens the page.

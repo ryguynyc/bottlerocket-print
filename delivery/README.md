@@ -23,3 +23,10 @@ Needs third-party calculated rates on the store (on since Dec 9 2026, Grow yearl
 3. Add repo secret `SHOPIFY_CLIENT_SECRET` (Dev Dashboard, Bottlerocket Print, Settings, Client secret).
 4. Actions, "Delivery rates", Run workflow. It tests, deploys the worker, and creates or updates the "Bottlerocket Delivery" carrier service with the worker URL. Every later push to `delivery/` on main redeploys.
 5. Turn off the flat local delivery zones so customers don't see two delivery options.
+
+## Closed days
+
+`src/closures.json` lists days with no pickup and no Manhattan delivery. The rate app moves delivery to
+the next open day and names it at checkout. `.github/workflows/pickup-closures.yml` turns Shopify's
+local pickup off from 8 PM New York time the evening before, and back on when the closed day ends.
+To add a day, add its date to `closures.json` and matching cron lines to that workflow.

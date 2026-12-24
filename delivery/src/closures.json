@@ -1,0 +1,5 @@
+{
+  "timezone": "America/New_York",
+  "closed": ["2026-12-25", "2027-01-01"],
+  "pickupLastCallHour": 20
+}

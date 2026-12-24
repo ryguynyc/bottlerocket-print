@@ -6,7 +6,7 @@
 // Settings > Shipping and delivery > Pickup in store.
 // MODE=check changes nothing: it prints the plan and tests that the app is allowed to do this.
 import CONFIG from "../src/closures.json" with { type: "json" };
-import { pickupShouldBeOff, pickupNote, withNote } from "../src/closures.js";
+import { pickupShouldBeOff, pickupInstructions } from "../src/closures.js";
 
 const { SHOP, CLIENT_ID, CLIENT_SECRET, MODE = "run" } = process.env;
 const LOCATION = "gid://shopify/Location/115759481136"; // 5 West 19th Street
@@ -41,7 +41,7 @@ const ENABLE = `mutation($s: DeliveryLocationLocalPickupEnableInput!) { location
 const { shop } = await gql(`{ shop { id metafield(namespace: "$app", key: "pickup_closure") { value } } }`);
 const last = JSON.parse(shop.metafield?.value || "{}").state;
 const now = new Date();
-const instructions = withNote(CONFIG.pickup.instructions, pickupNote(now));
+const instructions = pickupInstructions(now);
 const want = pickupShouldBeOff(now) ? "off" : `on: ${instructions}`;
 const say = (t) => console.log(`::notice::${t}`);
 
@@ -55,7 +55,10 @@ if (MODE === "check") {
   say(`Nothing to change: pickup is already ${want === "off" ? "off" : "on"}.`);
 } else {
   if (want === "off") await mutate(DISABLE, { id: LOCATION });
-  else await mutate(ENABLE, { s: { locationId: LOCATION, pickupTime: CONFIG.pickup.time, instructions } });
+  else {
+    const { localPickupSettings: saved } = await mutate(ENABLE, { s: { locationId: LOCATION, pickupTime: CONFIG.pickup.time, instructions } });
+    if (saved.instructions !== instructions) throw new Error(`Shopify changed the pickup text: ${saved.instructions}`);
+  }
   await mutate(`mutation($m: [MetafieldsSetInput!]!) { metafieldsSet(metafields: $m) { userErrors { field message } } }`,
     { m: [{ ownerId: shop.id, namespace: "$app", key: "pickup_closure", type: "json", value: JSON.stringify({ state: want, at: now.toISOString() }) }] });
   say(want === "off" ? "Pickup turned off for the closed day." : "Pickup is on, email text updated.");

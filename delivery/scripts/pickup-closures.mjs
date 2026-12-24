@@ -33,11 +33,13 @@ async function mutate(query, variables) {
 
 const DISABLE = `mutation($id: ID!) { locationLocalPickupDisable(locationId: $id) { locationId userErrors { field message } } }`;
 const ENABLE = `mutation($s: DeliveryLocationLocalPickupEnableInput!) { locationLocalPickupEnable(localPickupSettings: $s) { localPickupSettings { pickupTime } userErrors { field message } } }`;
-const READ = `query($id: ID!) { location(id: $id) { localPickupSettingsV2 { pickupTime instructions } }
+// Read through the shipping field: the app has shipping access, not the separate "locations" access.
+const READ = `{ locationsAvailableForDeliveryProfilesConnection(first: 50) { nodes { id localPickupSettingsV2 { pickupTime instructions } } }
   shop { id metafield(namespace: "$app", key: "pickup_closure") { value } } }`;
 
 const read = async () => {
-  const { location, shop } = await gql(READ, { id: LOCATION });
+  const { locationsAvailableForDeliveryProfilesConnection: found, shop } = await gql(READ);
+  const location = found.nodes.find((l) => l.id === LOCATION);
   if (!location) throw new Error("Pickup location not found");
   return { current: location.localPickupSettingsV2, saved: JSON.parse(shop.metafield?.value || "{}"), shopId: shop.id };
 };

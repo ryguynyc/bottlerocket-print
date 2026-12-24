@@ -1,0 +1,12 @@
+{
+  "timezone": "America/New_York",
+  "closed": [
+    "2026-12-25",
+    "2027-01-01"
+  ],
+  "pickupLastCallHour": 20,
+  "pickup": {
+    "time": "ONE_HOUR",
+    "instructions": "Your order is packed and waiting for you at Bottlerocket Dry, 5 West 19th Street, New York, NY 10011. Pickup hours: Mon to Sat 11 AM to 9 PM, Sun 12 PM to 8 PM. Please have your order number handy. Questions? Call 212-929-2323."
+  }
+}

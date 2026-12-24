@@ -1,4 +1,5 @@
 import { shippingRates } from "./shipping.js";
+import { nextOpenDay, longDay } from "./closures.js";
 // Bottlerocket Dry Manhattan delivery rates.
 // Pure logic: no network here except the injected geocode() function.
 //
@@ -175,35 +176,40 @@ export const DELIVERY_CUTOFF_HOUR = 18;
 function nyHour(now) {
   return Number(new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", hour: "numeric", hourCycle: "h23" }).format(now));
 }
-function deliveryDates(today, now) {
-  const d = nyHour(now) >= DELIVERY_CUTOFF_HOUR ? addDays(today, 1, false) : today;
-  return { min_delivery_date: fmt(d), max_delivery_date: fmt(d) };
+// Closed days (closures.json) are skipped; then the option names its day instead of "Same-day".
+function deliveryPlan(today, now) {
+  const { day, skipped } = nextOpenDay(nyHour(now) >= DELIVERY_CUTOFF_HOUR ? addDays(today, 1, false) : today);
+  return {
+    dates: { min_delivery_date: fmt(day), max_delivery_date: fmt(day) },
+    name: skipped.length ? `Manhattan delivery on ${longDay(day)}` : "Same-day delivery in Manhattan",
+    note: skipped.length ? `No delivery on ${skipped.map(longDay).join(" or ")}. ` : "",
+  };
 }
 
 export function ratesFor(zone, items, cfg = CONFIG, now = new Date()) {
   const { qty, subtotal } = cartTotals(items);
   if (qty === 0) return [];
-  const today = nyToday(now);
+  const plan = deliveryPlan(nyToday(now), now);
   if (zone === 1) {
     const free = subtotal >= cfg.zone1FreeFrom;
     return [{
-      service_name: "Same-day delivery in Manhattan",
+      service_name: plan.name,
       service_code: "br_delivery_below_59",
       total_price: String(free ? 0 : cfg.zone1Price),
-      description: `59th St and below: free on orders of $100+. Under $100 is $15. Delivered by Bottlerocket ${HOURS}`,
+      description: `${plan.note}59th St and below: free on orders of $100+. Under $100 is $15. Delivered by Bottlerocket ${HOURS}`,
       currency: "USD",
-      ...deliveryDates(today, now),
+      ...plan.dates,
     }];
   }
   if (zone === 2) {
     const cases = Math.ceil(qty / cfg.itemsPerCase);
     return [{
-      service_name: "Same-day delivery in Manhattan (59th to 125th St)",
+      service_name: `${plan.name} (59th to 125th St)`,
       service_code: "br_delivery_59_125",
       total_price: String(cases * cfg.zone2PerCase),
-      description: `59th to 125th St: $15 per case of 12 (${cases} ${cases === 1 ? "case" : "cases"}). Delivered by Bottlerocket ${HOURS}`,
+      description: `${plan.note}59th to 125th St: $15 per case of 12 (${cases} ${cases === 1 ? "case" : "cases"}). Delivered by Bottlerocket ${HOURS}`,
       currency: "USD",
-      ...deliveryDates(today, now),
+      ...plan.dates,
     }];
   }
   return [];

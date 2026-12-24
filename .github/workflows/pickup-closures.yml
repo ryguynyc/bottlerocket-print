@@ -1,0 +1,31 @@
+name: Pickup off on closed days
+# Turns pickup off at checkout for the closed days in delivery/src/closures.json, from 8 PM New York
+# time the evening before until midnight at the end of the day, then back on. Runs every 15 minutes
+# around each switch because GitHub can start scheduled runs late; extra runs change nothing.
+# Times are UTC (New York is UTC-5 in winter). Pushing a change to these files only checks access on
+# a branch; on main it runs for real.
+on:
+  schedule:
+    - cron: "*/15 1-4 25 12 *" # Dec 24, 8 PM to midnight: off
+    - cron: "*/15 5-10 26 12 *" # Dec 26, midnight to 6 AM: on
+    - cron: "*/15 1-4 1 1 *" # Dec 31, 8 PM to midnight: off
+    - cron: "*/15 5-10 2 1 *" # Jan 2, midnight to 6 AM: on, email note removed
+  push:
+    branches: [main, claude/project-thread-nkgflh]
+    paths: ["delivery/src/closures.*", "delivery/scripts/pickup-closures.mjs", ".github/workflows/pickup-closures.yml"]
+  workflow_dispatch:
+concurrency: pickup-closures
+jobs:
+  pickup:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: node scripts/pickup-closures.mjs
+        working-directory: delivery
+        env:
+          MODE: ${{ github.ref == 'refs/heads/main' && 'run' || 'check' }}
+          SHOP: ethc-tyw77f-bp.myshopify.com
+          CLIENT_ID: 880568b87da2bef745603ad19896d3ad
+          CLIENT_SECRET: ${{ secrets.SHOPIFY_CLIENT_SECRET }}

@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { ratesFor } from "../src/rates.js";
-import { pickupShouldBeOff, pickupNote, withNote } from "../src/closures.js";
+import { pickupShouldBeOff, pickupInstructions } from "../src/closures.js";
 
 const items = [{ quantity: 2, price: 2500, requires_shipping: true }];
 const at = (s) => new Date(s); // New York is UTC-5
@@ -34,11 +34,10 @@ test("pickup is off from 8 PM the evening before until the closed day ends", () 
   for (const [t, off] of Object.entries(cases)) assert.equal(pickupShouldBeOff(at(t)), off, t);
 });
 
-test("pickup email note lists only the closed days still ahead", () => {
-  const base = "Pickup hours: Mon to Sat. Call 212.";
-  const both = withNote(base, pickupNote(at("2026-12-23T20:00:00-05:00")));
-  assert.equal(both, base + " Please note: no pickup on Friday, Dec 25 or Friday, Jan 1.");
-  assert.equal(withNote(both, pickupNote(at("2026-12-23T21:00:00-05:00"))), both);
-  assert.equal(withNote(both, pickupNote(at("2026-12-26T09:00:00-05:00"))), base + " Please note: no pickup on Friday, Jan 1.");
-  assert.equal(withNote(both, pickupNote(at("2027-01-02T00:00:00-05:00"))), base);
+test("pickup email text names only the closed days still ahead and fits Shopify's limit", () => {
+  assert.match(pickupInstructions(at("2026-12-23T20:00:00-05:00")), / Closed Dec 25 and Jan 1\. /);
+  assert.match(pickupInstructions(at("2026-12-26T00:00:00-05:00")), / Closed Jan 1\. /);
+  assert.doesNotMatch(pickupInstructions(at("2027-01-02T00:00:00-05:00")), /Closed/);
+  const cfg = { closed: [], pickup: { instructions: "x".repeat(256) } };
+  assert.throws(() => pickupInstructions(new Date(), cfg), /limit is 255/);
 });

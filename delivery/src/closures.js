@@ -39,16 +39,14 @@ export function pickupShouldBeOff(now = new Date(), cfg = CONFIG) {
   return hour >= cfg.pickupLastCallHour && isClosed(new Date(day.getTime() + DAY), closed);
 }
 
-// Sentence added to the "ready for pickup" email while a closed day is still ahead, or "".
-export function pickupNote(now = new Date(), cfg = CONFIG) {
+// Text for the "ready for pickup" email: names the closed days while any are still ahead.
+// Shopify cuts this text at 255 characters without an error, so a longer one is refused here.
+export const PICKUP_TEXT_MAX = 255;
+export function pickupInstructions(now = new Date(), cfg = CONFIG) {
   const today = iso(nyParts(now).day);
-  const left = cfg.closed.filter((d) => d >= today).sort();
-  if (!left.length) return "";
-  return `Please note: no pickup on ${left.map((d) => longDay(new Date(`${d}T00:00:00Z`))).join(" or ")}.`;
-}
-
-// Removes any earlier note and adds the current one, so running it again changes nothing.
-export function withNote(instructions, note) {
-  const base = String(instructions || "").replace(/\s*Please note: no pickup on [^.]*\./g, "").trim();
-  return note ? `${base} ${note}`.trim() : base;
+  const days = cfg.closed.filter((d) => d >= today).sort()
+    .map((d) => new Intl.DateTimeFormat("en-US", { timeZone: "UTC", month: "short", day: "numeric" }).format(new Date(`${d}T00:00:00Z`)));
+  const text = days.length ? cfg.pickup.instructionsWithClosedDays.replace("{days}", days.join(" and ")) : cfg.pickup.instructions;
+  if (text.length > PICKUP_TEXT_MAX) throw new Error(`Pickup email text is ${text.length} characters; the limit is ${PICKUP_TEXT_MAX}.`);
+  return text;
 }
